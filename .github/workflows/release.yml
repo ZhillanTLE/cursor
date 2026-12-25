@@ -1,0 +1,83 @@
+# Every push to main that changes the app becomes a release. Installed copies look for it once an hour and at every
+# start, and install it by themselves, so pushing is all it takes.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'web/**', 'src-tauri/**', 'build.ps1', 'package.json', 'package-lock.json', '.github/workflows/release.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      VERSION: 1.0.${{ github.run_number }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+    steps:
+      - name: Check for the signing key
+        shell: pwsh
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            Write-Output "::error::Add the repository secret TAURI_SIGNING_PRIVATE_KEY, then run this workflow again. Installed apps refuse unsigned updates."
+            exit 1
+          }
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: tauri-${{ hashFiles('src-tauri/Cargo.lock') }}
+
+      - name: Build
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          npm ci
+          Remove-Item src-tauri/target/release/bundle -Recurse -Force -ErrorAction SilentlyContinue
+          '{"version":"' + $env:VERSION + '"}' | Set-Content version.json
+          npx tauri build --config version.json
+          exit $LASTEXITCODE
+
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe
+          Copy-Item $setup CatCursor-setup.exe
+          $last = git describe --tags --abbrev=0 2>$null
+          $range = if ($last) { "$last..HEAD" } else { 'HEAD' }
+          $notes = (git log $range --no-merges --format='- %s') -join "`n"
+          $notes | Set-Content notes.md
+          @{
+            version   = $env:VERSION
+            notes     = $notes
+            pub_date  = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            platforms = @{ 'windows-x86_64' = @{
+              signature = (Get-Content "$setup.sig" -Raw).Trim()
+              url       = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$env:VERSION/CatCursor-setup.exe"
+            } }
+          } | ConvertTo-Json -Depth 5 | Set-Content latest.json
+          gh release create "v$env:VERSION" CatCursor-setup.exe latest.json --target $env:GITHUB_SHA --title "Cat Cursor $env:VERSION" --notes-file notes.md --latest
+          exit $LASTEXITCODE
