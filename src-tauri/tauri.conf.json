@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Cat Cursor",
+  "mainBinaryName": "cat-cursor",
+  "version": "1.0.0",
+  "identifier": "io.github.zhillantle.catcursor",
+  "build": {
+    "frontendDist": "../web",
+    "beforeDevCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1",
+    "beforeBuildCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' http://cat.localhost data:; connect-src 'self' ipc: http://ipc.localhost http://cat.localhost; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "createUpdaterArtifacts": true,
+    "publisher": "Zhillan",
+    "shortDescription": "A cat for a mouse pointer",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
+    "externalBin": ["bin/CatCursor"],
+    "windows": {
+      "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico", "installerHooks": "hooks.nsh" }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENFMEJBMDQxQUJEREMxMUEKUldRYXdkMnJRYUFMemh5K3IxZFVwdDRVai95V1B3d2wxa3ArZW0wYzZrTVpuWXNKNGVBR1pmL2MK",
+      "endpoints": ["https://github.com/ZhillanTLE/cursor/releases/latest/download/latest.json"],
+      "windows": { "installMode": "quiet" }
+    }
+  }
+}

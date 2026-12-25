@@ -1,0 +1,13 @@
+{
+  "name": "cat-cursor",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "demo": "powershell -NoProfile -ExecutionPolicy Bypass -File demo.ps1",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}
