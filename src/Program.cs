@@ -15,25 +15,54 @@ namespace CatCursor
 {
     static class Program
     {
-        const string MutexName = "Local\\CatCursor.Running", QuitName = "Local\\CatCursor.Quit";
+        const string MutexName = "Local\\CatCursor.Running", QuitName = "Local\\CatCursor.Quit", PausedName = "Local\\CatCursor.Paused";   // the app opens the last one to switch him on and off
         [STAThread]
         static int Main(string[] a)
         {
             string cmd = a.Length > 0 ? a[0] : "";
             if (cmd == "--restore") { SystemCursors.Restore(); return 0; }
             if (cmd == "--quit") { EventWaitHandle q; if (EventWaitHandle.TryOpenExisting(QuitName, out q)) { q.Set(); q.Dispose(); } return 0; }
+            if (cmd == "--stop") return Stop();
+            if (cmd == "--render") { Render(); return 0; }
             if (cmd == "--watchdog") { Watch(int.Parse(a[1])); return 0; }
-            bool mine; using (Mutex m = new Mutex(true, MutexName, out mine)) using (EventWaitHandle quit = new EventWaitHandle(false, EventResetMode.AutoReset, QuitName))
+            bool mine; using (Mutex m = new Mutex(true, MutexName, out mine)) using (EventWaitHandle quit = new EventWaitHandle(false, EventResetMode.AutoReset, QuitName)) using (EventWaitHandle off = new EventWaitHandle(cmd == "--paused", EventResetMode.ManualReset, PausedName))
             {
                 if (!mine) return 0;
                 string exe = Application.ExecutablePath;
                 // Even if this process is killed outright, the watchdog hands the normal cursor back.
                 ProcessStartInfo si = new ProcessStartInfo(exe, "--watchdog " + Process.GetCurrentProcess().Id); si.UseShellExecute = false; Process.Start(si).Dispose();
                 AppDomain.CurrentDomain.UnhandledException += (s, e) => SystemCursors.Restore(); AppDomain.CurrentDomain.ProcessExit += (s, e) => SystemCursors.Restore();
-                try { using (Overlay o = new Overlay(quit)) o.Run(); }
+                try { using (Overlay o = new Overlay(quit, off)) o.Run(); }
                 catch (Exception e) { SystemCursors.Restore(); try { File.WriteAllText(Path.Combine(Style.Dir, "crash.txt"), e.ToString()); } catch (IOException) { } return 1; }
             }
             return 0;
+        }
+        /// <summary>For the installer: ends every copy started from this file so it can be replaced. Returns 1 if he was out, 2 if he was out but switched off.</summary>
+        static int Stop()
+        {
+            int was = 0; EventWaitHandle q, off; if (EventWaitHandle.TryOpenExisting(QuitName, out q)) { was = 1; if (EventWaitHandle.TryOpenExisting(PausedName, out off)) { if (off.WaitOne(0)) was = 2; off.Dispose(); } q.Set(); q.Dispose(); }
+            Stopwatch t = Stopwatch.StartNew(); bool any = true;
+            while (any)
+            {
+                any = false;
+                foreach (Process p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Application.ExecutablePath))) using (p)
+                    try { if (p.Id == Process.GetCurrentProcess().Id || !string.Equals(p.MainModule.FileName, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase)) continue; any = true; if (t.ElapsedMilliseconds > 4000) p.Kill(); }
+                    catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }   // it ended while we looked
+                if (any) Thread.Sleep(40); if (t.ElapsedMilliseconds > 8000) break;
+            }
+            if (was > 0) SystemCursors.Restore(); return was;
+        }
+        /// <summary>Draws animation sheets for the app window: one request per line in, a length and a PNG out. Ends when the app closes the pipe.</summary>
+        static void Render()
+        {
+            using (StreamReader i = new StreamReader(Console.OpenStandardInput())) using (Stream o = Console.OpenStandardOutput())
+            {
+                string l; while ((l = i.ReadLine()) != null)
+                {
+                    byte[] b; try { b = l == "clips" ? System.Text.Encoding.UTF8.GetBytes(Preview.ClipsJson()) : Preview.Png(l); } catch (Exception) { b = new byte[0]; }
+                    o.Write(BitConverter.GetBytes(b.Length), 0, 4); o.Write(b, 0, b.Length); o.Flush();
+                }
+            }
         }
         static void Watch(int pid)
         {
@@ -56,14 +85,14 @@ namespace CatCursor
     class Overlay : Form
     {
         const int UnitsW = CatRenderer.UnitsW, UnitsH = CatRenderer.UnitsH, OrgX = CatRenderer.OrgX, OrgY = CatRenderer.OrgY;
-        readonly EventWaitHandle quit; Style set = Style.Load() ?? new Style(); DateTime stamp = Style.Stamp; readonly SystemCursors cursors = new SystemCursors(); readonly MouseWatcher mouse = new MouseWatcher(); readonly VolumeWatcher volume;
+        readonly EventWaitHandle quit, off; Style set = Style.Load() ?? new Style(); DateTime stamp = Style.Stamp; readonly SystemCursors cursors = new SystemCursors(); readonly MouseWatcher mouse = new MouseWatcher(); readonly VolumeWatcher volume;
         readonly Brain brain = new Brain(); readonly CatRenderer cat = new CatRenderer(); readonly NotifyIcon tray = new NotifyIcon();
         IntPtr dc, dib, old; Canvas canvas; int w, h; Win.RECT was; float scale; bool done, paused, shown, refresh, locked, fine;
         IntPtr monitor; Win.RECT area; UserPreferenceChangedEventHandler prefs; SessionSwitchEventHandler session; EventHandler display;
 
-        public Overlay(EventWaitHandle q)
+        public Overlay(EventWaitHandle q, EventWaitHandle p)
         {
-            quit = q; volume = new VolumeWatcher(mouse); FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Text = "Cat cursor"; CreateHandle();
+            quit = q; off = p; volume = new VolumeWatcher(mouse); FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Text = "Cat cursor"; CreateHandle();
         }
         protected override CreateParams CreateParams { get { CreateParams p = base.CreateParams; p.Style = unchecked((int)0x80000000); p.ExStyle = 0x80000 | 0x20 | 0x80 | 0x8 | 0x08000000; return p; } }   // layered, click-through, tool, topmost, no-activate
         protected override void WndProc(ref Message m)
@@ -71,12 +100,19 @@ namespace CatCursor
             if (m.Msg == 0x312) TogglePause(); if (m.Msg == 0x11 || m.Msg == 0x16) { if (m.Msg == 0x16 && m.WParam != IntPtr.Zero) done = true; }
             base.WndProc(ref m);
         }
-        void TogglePause() { paused = !paused; pauseItem.Checked = paused; }
+        void TogglePause() { if (paused) off.Reset(); else off.Set(); ReadPause(); }
+        void ReadPause() { paused = off.WaitOne(0); pauseItem.Checked = paused; }
+
+        // The app that installs and updates him. When only this file was copied somewhere, there is none.
+        static readonly string App = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "cat-cursor.exe");
+        double updateAt = 60;
+        static void OpenApp(string arg) { try { ProcessStartInfo i = new ProcessStartInfo(App, arg); i.UseShellExecute = false; Process.Start(i).Dispose(); } catch (System.ComponentModel.Win32Exception) { } }
         ToolStripMenuItem pauseItem;
 
         void BuildTray()
         {
-            ContextMenuStrip menu = new ContextMenuStrip(); pauseItem = new ToolStripMenuItem("Use the normal cursor", null, (s, e) => TogglePause()); pauseItem.ShortcutKeyDisplayString = "Ctrl+Alt+Shift+C"; menu.Items.Add(pauseItem);
+            ContextMenuStrip menu = new ContextMenuStrip(); if (File.Exists(App)) { ToolStripMenuItem open = new ToolStripMenuItem("Open Cat Cursor", null, (s, e) => OpenApp("")); open.Font = new Font(open.Font, FontStyle.Bold); menu.Items.Add(open); tray.DoubleClick += (s, e) => OpenApp(""); }
+            pauseItem = new ToolStripMenuItem("Use the normal cursor", null, (s, e) => TogglePause()); pauseItem.ShortcutKeyDisplayString = "Ctrl+Alt+Shift+C"; menu.Items.Add(pauseItem);
             ToolStripMenuItem size = new ToolStripMenuItem("Size"); string[] n = { "Small", "Medium", "Large", "Majestic" }; float[] v = { .75f, 1, 1.4f, 1.9f };
             for (int i = 0; i < 4; i++) { float f = v[i]; ToolStripMenuItem it = new ToolStripMenuItem(n[i]); menu.Opening += (s, e) => it.Checked = Math.Abs(set.Size - f) < .01f; it.Click += (s, e) => { set.Size = f; set.Save(); monitor = IntPtr.Zero; }; size.DropDownItems.Add(it); }
             menu.Items.Add(size);
@@ -84,7 +120,7 @@ namespace CatCursor
             for (int i = 0; i < Edge.Names.Length; i++) { string code = Edge.Codes[i]; ToolStripMenuItem it = new ToolStripMenuItem(Edge.Names[i], Swatch(code), (s, e) => SetOutline(code, true)); it.Tag = code; edges.DropDownItems.Add(it); }
             edges.DropDownItems.Add(new ToolStripSeparator()); edges.DropDownItems.Add(new ToolStripMenuItem("Custom...", null, (s, e) => PickOutline())); SetOutline(set.Outline, false); menu.Items.Add(edges);
             ToolStripMenuItem dot = new ToolStripMenuItem("Show the click dot"); menu.Opening += (s, e) => dot.Checked = set.Dot; dot.Click += (s, e) => { set.Dot = !set.Dot; set.Save(); BuildStill(); refresh = true; }; menu.Items.Add(dot);
-            ToolStripMenuItem run = new ToolStripMenuItem("Start with Windows"); run.Checked = Settings.Startup; run.Click += (s, e) => { Settings.Startup = run.Checked = !run.Checked; }; menu.Items.Add(run);
+            ToolStripMenuItem run = new ToolStripMenuItem("Start with Windows"); menu.Opening += (s, e) => run.Checked = Settings.Startup; run.Click += (s, e) => { Settings.Startup = !Settings.Startup; }; menu.Items.Add(run);
             menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("Quit", null, (s, e) => done = true);
             using (Canvas g = new Canvas(64, 64))
             {
@@ -192,7 +228,9 @@ namespace CatCursor
                 p = Pointer(); OnMonitor(p); Keep(ref p); bool moved = p.X != lx || p.Y != ly; lx = p.X; ly = p.Y;
                 if (now - slow > .25)
                 {
-                    slow = now; Restyle(); blocked = locked || OtherDesktop(); if (!vol && volume.Ready) { brain.InitVolume(volume.Level, volume.Muted); vol = true; }
+                    slow = now; Restyle(); if (off.WaitOne(0) != paused) ReadPause(); blocked = locked || OtherDesktop(); if (!vol && volume.Ready) { brain.InitVolume(volume.Level, volume.Muted); vol = true; }
+                    // every hour, preferably while the mouse is resting: let the app look for an update and install it
+                    if (now > updateAt && (brain.Settled || paused || now > updateAt + 1200)) { updateAt = now + 3600; if (File.Exists(App)) OpenApp("--update"); }
                     if (moved && Environment.TickCount - mouse.LastTick > 3000) { mouse.Rehook(); mouse.LastTick = Environment.TickCount; }
                 }
                 if (due || (moved && now - look > .012)) { look = now; above = !blocked && AboveUs(p); kind = blocked ? CursorKind.Hidden : cursors.Kind(); }
