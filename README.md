@@ -1,14 +1,15 @@
-# Cat cursor
+# Cat Cursor
 
-A ginger lion-cat that replaces the Windows mouse pointer. Personal project, no dependencies, nothing to install.
+A ginger lion-cat that replaces the Windows mouse pointer. Personal project for Windows 10 and 11.
 
 ## Use it
 
-- **Start:** double-click `bin\CatCursor.exe`. A cat icon appears in the tray (check the `^` overflow).
-- **Normal cursor on/off:** `Ctrl+Alt+Shift+C`, or the tray menu.
-- **Pick a character, change how he moves:** open the app page (`demo.ps1`) and use the sidebar. Each character has a fixed look; the only one so far is Mumu (Mufasa). A running desktop cat picks changes up within a second.
-- **Tray menu:** size, outline colour (presets, none or custom), click dot, start with Windows (off by default), quit.
-- **Cursor ever stuck?** Run `bin\CatCursor.exe --restore`. Signing out also resets it: only in-memory cursors are changed, never your saved scheme.
+- **Install:** run `CatCursor-setup.exe` from the [latest release](https://github.com/ZhillanTLE/cursor/releases/latest). It needs no administrator rights. Windows may warn about an unknown publisher, because the installer has no paid certificate.
+- **First start:** a short introduction wakes him up, lets you try him and sets his size.
+- **The window:** *Cursor* switches between him and the normal pointer and shows everything he can do; click a small cat to go through that animation frame by frame. *Settings* has his movement, autostart and updates. Close the window whenever you like: he carries on without it.
+- **Normal pointer on/off:** `Ctrl+Alt+Shift+C`, or the tray menu.
+- **Tray menu:** open the window, size, outline colour (presets, none or custom), click dot, start with Windows (off by default), quit.
+- **Pointer ever stuck?** *Settings, If stuck*, or run `CatCursor.exe --restore`. Signing out also resets it: only in-memory pointers are changed, never your saved scheme.
 
 The small dot is the exact click point.
 
@@ -25,20 +26,30 @@ The small dot is the exact click point.
 
 Text, link, resize, busy and not-allowed cursors keep their meaning as a small symbol at the click point.
 
+## Updates
+
+Every push to `main` that changes the app builds a new version on GitHub and publishes it as a release. Installed copies look for one at each start and once an hour, then download and install it without asking. If you are offline, the current version keeps working. Updates are signed; the app refuses anything not signed with the project's key.
+
+One-time setup: add the private key as the repository secret `TAURI_SIGNING_PRIVATE_KEY` (Settings, Secrets and variables, Actions). Keep a backup. If the key is lost, installed copies can no longer be updated and need a fresh install.
+
 ## Work on it
 
-- `build.ps1` builds the desktop app (quit the cat first).
-- `demo.ps1` runs the app page at http://localhost:4747, using the same engine as the desktop app. Click a small cat to step through that animation frame by frame.
+Needs Node, Rust and the Visual Studio C++ build tools. The cat himself only needs the C# compiler that ships with Windows.
 
-| File | Role |
+- `npm ci`, then `npm run dev` runs the app and `npm run build` makes the installer. For the update signature, set `TAURI_SIGNING_PRIVATE_KEY` to the key or its path first.
+- `npm run demo` serves the same window at http://localhost:4747 with a live cat on the page. Add `?page=meet`, `?page=settings`, `?update=1` or `?update=fail` to see one screen.
+- `build.ps1` builds only the cat, `bin\CatCursor.exe`, which also runs without the app.
+
+| Path | Role |
 |---|---|
-| `src/CatRenderer.cs` | 3D skeleton, camera, drawing |
-| `src/Style.cs` | Coats, eye colours and every setting. Characters themselves are the `cats` list in `web/index.html`. Saved in `%APPDATA%\CatCursor\settings.txt`. |
-| `src/Canvas.cs` | Small, fast shape filler that keeps him light |
+| `src/CatRenderer.cs`, `src/Canvas.cs` | 3D skeleton, camera, drawing; the small, fast shape filler that keeps him light |
 | `src/Brain.cs` | Poses, reactions, idle timing |
-| `src/Program.cs`, `src/Native.cs` | Overlay window, tray, Windows cursor swap, mouse hook, volume |
-| `web/index.html` | App page: one self-contained file, Poppins included |
-| `src/Preview.cs`, `src/Demo.cs` | Animation clips and the local server for the app page |
+| `src/Style.cs` | Coats and every setting, saved in `%APPDATA%\CatCursor\settings.txt` |
+| `src/Program.cs`, `src/Native.cs` | Overlay window, tray, pointer swap, mouse hook, volume |
+| `src/Preview.cs`, `src/Demo.cs` | Animation clips and the localhost server |
+| `web/` | The window: `index.html`, `app.css`, `app.js`. Characters are the `cats` list. `live.js` is for localhost only |
+| `src-tauri/` | The Tauri app: window, updates, installer hooks. It starts the cat as a separate program and closes completely with its window |
+| `.github/workflows/release.yml` | Builds, signs and publishes a version per push |
 
 ## Known limits
 
