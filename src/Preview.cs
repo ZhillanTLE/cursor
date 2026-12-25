@@ -4,6 +4,9 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Text;
 
 namespace CatCursor
 {
@@ -91,6 +94,20 @@ namespace CatCursor
                     c.Clear(); Centred(c, sc, yaw, w, h, scale, bones); g.DrawImage(c.Bmp, (k % cols) * w, (k / cols) * h, w, h);
                 });
             return sheet;
+        }
+        /// <summary>The same sheet as PNG, asked for as "id=walk&amp;yaw=2.3&amp;w=240", optionally with bones, only and look.</summary>
+        public static byte[] Png(string query)
+        {
+            Dictionary<string, string> q = new Dictionary<string, string>(); foreach (string s in query.Split('&')) { int i = s.IndexOf('='); if (i > 0) q[s.Substring(0, i)] = Uri.UnescapeDataString(s.Substring(i + 1)); }
+            Func<string, float, float> num = (k, d) => { float f; string s; return q.TryGetValue(k, out s) && float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out f) ? f : d; };
+            string id, look; q.TryGetValue("id", out id); int w = (int)Math.Max(60, Math.Min(600, num("w", 600)));
+            using (Bitmap b = Sheet(Clip.Find(id), w, w * 5 / 6, 2.85f * w / 600, num("yaw", 2.3f), num("bones", 0) == 1, (int)num("only", -1), q.TryGetValue("look", out look) ? Style.Parse(look) : null)) using (MemoryStream m = new MemoryStream()) { b.Save(m, ImageFormat.Png); return m.ToArray(); }
+        }
+        public static string ClipsJson()
+        {
+            StringBuilder s = new StringBuilder("[");
+            foreach (Clip c in Clip.All) s.AppendFormat(CultureInfo.InvariantCulture, "{0}{{\"id\":\"{1}\",\"name\":\"{2}\",\"frames\":{3},\"secs\":{4},\"at\":{5}}}", s.Length > 1 ? "," : "", c.Id, c.Name, c.Frames, c.Secs, c.At);
+            return s.Append("]").ToString();
         }
         public static void Save(string file)
         {

@@ -21,6 +21,7 @@ namespace CatCursor
         const int Port = 4747, Head = 20;   // each frame starts with five ints: width, height, hot spot x and y, current idle act
         static readonly string Origin = "http://localhost:" + Port;
         static string web;
+        static readonly Dictionary<string, string> Types = new Dictionary<string, string> { { ".html", "text/html; charset=utf-8" }, { ".css", "text/css" }, { ".js", "text/javascript" }, { ".woff2", "font/woff2" }, { ".webp", "image/webp" } };
         [DllImport("winmm.dll")] static extern int timeBeginPeriod(int ms);
 
         static int Main(string[] args)
@@ -44,16 +45,10 @@ namespace CatCursor
                     WebSocketContext w = await c.AcceptWebSocketAsync(null); await Live(w.WebSocket); return;
                 }
                 if (path == "/look") { Send(c, "text/plain", Encoding.UTF8.GetBytes((Style.Load() ?? new Style()).ToString())); return; }
-                if (path == "/clips") { Send(c, "application/json", Encoding.UTF8.GetBytes(ClipsJson())); return; }
-                if (path == "/sheet")
-                {
-                    var q = c.Request.QueryString;
-                    int fw = q["w"] == null ? 600 : Math.Max(60, Math.Min(600, (int)F(q["w"])));
-                    using (Bitmap b = Preview.Sheet(Clip.Find(q["id"]), fw, fw * 5 / 6, 2.85f * fw / 600, F(q["yaw"]), q["bones"] == "1", q["only"] == null ? -1 : (int)F(q["only"]), q["look"] == null ? null : Style.Parse(q["look"]))) using (MemoryStream m = new MemoryStream())
-                    { b.Save(m, ImageFormat.Png); Send(c, "image/png", m.ToArray()); }
-                    return;
-                }
-                if (path == "/") { Send(c, "text/html; charset=utf-8", File.ReadAllBytes(Path.Combine(web, "index.html"))); return; }
+                if (path == "/clips") { Send(c, "application/json", Encoding.UTF8.GetBytes(Preview.ClipsJson())); return; }
+                if (path == "/sheet") { Send(c, "image/png", Preview.Png(c.Request.Url.Query.TrimStart('?'))); return; }
+                string name = path == "/" ? "index.html" : path.Substring(1), type;   // only plain names of known types, so nothing outside web/ can be asked for
+                if (name.IndexOfAny(new char[] { '/', '\\', ':' }) < 0 && Types.TryGetValue(Path.GetExtension(name), out type) && File.Exists(Path.Combine(web, name))) { Send(c, type, File.ReadAllBytes(Path.Combine(web, name))); return; }
                 c.Response.StatusCode = 404; c.Response.Close();
             }
             catch (Exception e) { Console.WriteLine(e.GetType().Name + ": " + e.Message); try { c.Response.Abort(); } catch { } }
@@ -62,13 +57,6 @@ namespace CatCursor
         {
             c.Response.ContentType = type; c.Response.Headers["Cache-Control"] = "no-store"; c.Response.ContentLength64 = b.Length; c.Response.OutputStream.Write(b, 0, b.Length); c.Response.Close();
         }
-        static string ClipsJson()
-        {
-            StringBuilder s = new StringBuilder("[");
-            foreach (Clip c in Clip.All) s.AppendFormat(CultureInfo.InvariantCulture, "{0}{{\"id\":\"{1}\",\"name\":\"{2}\",\"frames\":{3},\"secs\":{4},\"at\":{5}}}", s.Length > 1 ? "," : "", c.Id, c.Name, c.Frames, c.Secs, c.At);
-            return s.Append("]").ToString();
-        }
-
         static float F(string s) { return float.Parse(s, CultureInfo.InvariantCulture); }
 
         /// <summary>Client sends pointer state and events, we send back finished frames, one per acknowledgement.</summary>
@@ -106,7 +94,6 @@ namespace CatCursor
                         else if (a[0] == "l") { b.Scene.Wear(Style.Parse(a[1])); }
                         else if (a[0] == "w") try { b.Scene.Style.Save(); } catch (IOException e) { Console.WriteLine("Could not save: " + e.Message); }
                         else if (a[0] == "v") visible = a[1] == "1";
-                        else if (a[0] == "i") b.InitVolume(F(a[1]), false);
                     }
                     if (!started || !visible || Volatile.Read(ref credit) <= 0) { await Task.Delay(4); continue; }
                     double t = sw.Elapsed.TotalSeconds; if (t - last < 1 / 75.0) { await Task.Delay(1); continue; }
