@@ -2,5 +2,6 @@ bin/
 node_modules/
 src-tauri/target/
 src-tauri/gen/
+src-tauri/bin/
 *.key
 *.key.pub
