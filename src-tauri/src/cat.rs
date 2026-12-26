@@ -96,7 +96,7 @@ pub fn look() -> String {
     fs::read_to_string(folder().join("settings.txt")).unwrap_or_default()
 }
 
-/// Takes "size=1;dot=1;..." from the page. The cat checks every value when he reads it, so only the shape matters here.
+/// Takes "size=1;tip=arrow;..." from the page. The cat checks every value when he reads it, so only the shape matters here.
 pub fn save_look(look: &str) -> io::Result<()> {
     let fine = |c: char| c.is_ascii_alphanumeric() || "=.;#-".contains(c);
     if look.len() > 1000 || !look.chars().all(fine) {

@@ -8,10 +8,10 @@ A ginger lion-cat that replaces the Windows mouse pointer. Personal project for 
 - **First start:** a short introduction wakes him up, lets you try him and sets his size.
 - **The window:** *Cursor* switches between him and the normal pointer and shows everything he can do; click a small cat to go through that animation frame by frame. *Settings* has his movement, autostart and updates. Close the window whenever you like: he carries on without it.
 - **Normal pointer on/off:** `Ctrl+Alt+Shift+C`, or the tray menu.
-- **Tray menu:** open the window, size, outline colour (presets, none or custom), click dot, start with Windows (off by default), quit.
+- **Tray menu:** open the window, size, outline colour (presets, none or custom), pointer tip (arrow, dot, none), when he fades (never, over text, always), start with Windows (off by default), quit.
 - **Pointer ever stuck?** *Settings, If stuck*, or run `CatCursor.exe --restore`. Signing out also resets it: only in-memory pointers are changed, never your saved scheme.
 
-The small dot is the exact click point.
+The arrow is the exact click point, the size of a normal pointer whatever his size; and it changes just as the Windows pointer does: link hand, text beam, spinner while something loads, help, precise, blocked, move, resize, pen, up arrow, location and person. He stays a step behind it and goes see-through over text, so he never sits on what you are reading.
 
 | You do | He does |
 |---|---|
