@@ -74,12 +74,13 @@ namespace CatCursor
         public float Time, Yaw = 2.2f, Flip, Jump, Back, Down, TailPhase, TailBend;
         public List<Particle> Particles = new List<Particle>();
         public float BallAlpha, BallF, BallU, BallRot;
-        public float VolAlpha, VolLevel; public bool VolMuted, ShowDot = true, Bones;
+        public float VolAlpha, VolLevel; public bool VolMuted, Bones;
+        public string Tip = "arrow"; public float Solid = 1;   // Solid: 1 is his normal self, less lets the page show through him
         public CursorKind Kind = CursorKind.Arrow;
         public Color Outline = Color.FromArgb(250, 250, 246);
 
         /// <summary>Puts on everything chosen in the sidebar or the tray.</summary>
-        public void Wear(Style s) { Style = s; ShowDot = s.Dot; Outline = s.OutlineColor; }
+        public void Wear(Style s) { Style = s; Tip = s.Tip; Outline = s.OutlineColor; }
 
         float atYaw = float.NaN, cosY, sinY, atFlip, cosF = 1, sinF;
 
@@ -105,7 +106,7 @@ namespace CatCursor
     class CatRenderer
     {
         /// <summary>Canvas that holds every pose in every direction, and where the pointer sits in it (cat units).</summary>
-        public const int UnitsW = 340, UnitsH = 292, OrgX = 170, OrgY = 154;
+        public const int UnitsW = 400, UnitsH = 330, OrgX = 200, OrgY = 174;
 
         // Colours of everything around him. His own are in Style.cs.
         static readonly Color Deep = Color.FromArgb(178, 82, 22);
@@ -395,16 +396,38 @@ namespace CatCursor
         {
             c.OX = cx; c.OY = cy; c.Scale = scale; DrawShadow(c, s);
             foreach (Particle p in s.Particles) if (p.Kind == Fx.Ripple) DrawParticle(c.Gdi(p.X, p.Y, p.Size + 4, p.Size * .42f + 4), p, s.Style.Skin);
-            PointF ball = Cam.Project(new V3(Cos(s.Yaw) * s.BallF, s.BallU + 7, Sin(s.Yaw) * s.BallF)); bool ballFront = Math.Sin(s.Yaw) > -.2;
+            float real = 1 / s.Style.Size, ballF = s.BallF - (s.Tip == "arrow" ? s.Back + (s.Kind == CursorKind.Wait ? 12 * real : 0) : 0);   // real: the pointer keeps its size however big he is
+            PointF ball = Cam.Project(new V3(Cos(s.Yaw) * ballF, s.BallU + 7, Sin(s.Yaw) * ballF)); bool ballFront = Math.Sin(s.Yaw) > -.2;
             if (s.BallAlpha > .02f && !ballFront) DrawBall(c.Gdi(ball.X, ball.Y, 11, 11), s.Outline, ball.X, ball.Y, 7, s.BallRot, s.BallAlpha);
             DrawCat(c, s);
             if (s.BallAlpha > .02f && ballFront) DrawBall(c.Gdi(ball.X, ball.Y, 11, 11), s.Outline, ball.X, ball.Y, 7, s.BallRot, s.BallAlpha);
             foreach (Particle p in s.Particles) if (p.Kind != Fx.Ripple) DrawParticle(c.Gdi(p.X, p.Y, 15 * p.Size, 15 * p.Size), p, s.Style.Skin);
-            if (s.Kind != CursorKind.Arrow) DrawHotspot(c.Gdi(0, 0, 15, 15), s);
-            if (s.ShowDot && !Glyph(s.Kind)) { c.Begin(); c.Ellipse(0, 0, 2.5f, 2.5f); c.Fill(Sticker); c.Begin(); c.Ellipse(0, 0, 1.4f, 1.4f); c.Fill(Ink); }
-            if (s.VolAlpha > .02f) DrawVolume(c.Gdi(0, 63, 130, 63), s);
+            if (s.Solid < .99f) c.Fade(s.Solid);
+            bool full = s.Tip == "arrow"; float k = full ? real : 1; if (full && s.Kind == CursorKind.Hand) DrawHand(c, real); else if (full && s.Kind != CursorKind.Wait && !Glyph(s.Kind)) DrawArrow(c, real);
+            if (s.Kind != CursorKind.Arrow) { Graphics g = c.Gdi(5 * k, 5 * k, 25 * k, 25 * k); if (full) g.ScaleTransform(k, k); DrawHotspot(g, s); }
+            if (s.Tip == "dot" && !Glyph(s.Kind)) { c.Begin(); c.Ellipse(0, 0, 2.5f, 2.5f); c.Fill(Sticker); c.Begin(); c.Ellipse(0, 0, 1.4f, 1.4f); c.Fill(Ink); }
+            if (s.VolAlpha > .02f) DrawVolume(c.Gdi(0, 70, 130, 70), s);
         }
-        static bool Glyph(CursorKind k) { return k == CursorKind.IBeam || k == CursorKind.Cross || k == CursorKind.No || (k >= CursorKind.SizeNS && k <= CursorKind.SizeAll); }
+        // The pointer itself: tip at 0,0 and the size Windows draws its own, dark with a light edge so it stands out on him and on any page.
+        static readonly PointF[] Arrow = { V(0, 0), V(0, 18.5f), V(4.3f, 14.6f), V(7.2f, 21.2f), V(10.4f, 19.8f), V(7.5f, 13.3f), V(13.3f, 12.9f), V(0, 0) };
+        static void DrawArrow(Canvas c, float k)
+        {
+            PointF[] p = new PointF[Arrow.Length]; for (int i = 0; i < p.Length; i++) p[i] = V(Arrow[i].X * k, Arrow[i].Y * k);
+            c.Begin(); for (int i = 0; i < p.Length - 1; i++) c.Capsule(p[i].X + .6f * k, p[i].Y + 1.2f * k, 2.2f * k, p[i + 1].X + .6f * k, p[i + 1].Y + 1.2f * k, 2.2f * k); c.Fill(Color.FromArgb(60, 25, 20, 20));
+            c.Begin(); c.Stroke(p, p.Length, 3.2f * k); c.Fill(Color.White); c.Begin(); c.Poly(p); c.Fill(Ink);
+        }
+        // The link hand, fingertip at 0,0: x, y, radius of both ends of each rounded piece (finger, three knuckles, palm, thumb).
+        static readonly float[] HandParts = { 0,2.2f,2.2f,0,13,2.2f,  4.2f,8.9f,2.1f,4.2f,14,2.1f,  8.2f,9.8f,2,8.2f,14,2,  11.9f,11,1.8f,11.9f,15,1.8f,  1.2f,15,3.4f,10.2f,15.2f,3.5f,  2.6f,18,3.6f,9,18,3.7f,  -4.6f,12.2f,1.8f,1,17.5f,2.6f };
+        static void HandShape(Canvas c, float k, float grow, float dx, float dy)
+        {
+            float[] h = HandParts; c.Begin(); for (int i = 0; i < h.Length; i += 6) c.Capsule((h[i] + dx) * k, (h[i + 1] + dy) * k, (h[i + 2] + grow) * k, (h[i + 3] + dx) * k, (h[i + 4] + dy) * k, (h[i + 5] + grow) * k);
+        }
+        static void DrawHand(Canvas c, float k)
+        {
+            HandShape(c, k, 2, .6f, 1.2f); c.Fill(Color.FromArgb(60, 25, 20, 20)); HandShape(c, k, 1.5f, 0, 0); c.Fill(Color.White); HandShape(c, k, 0, 0, 0); c.Fill(Ink);
+            c.Begin(); for (int i = 0; i < 3; i++) { float x = 2.1f + i * 4; c.Capsule(x * k, (9.5f + i) * k, .4f * k, x * k, 14.2f * k, .4f * k); } c.Fill(Color.White);
+        }
+        static bool Glyph(CursorKind k) { return k == CursorKind.IBeam || k == CursorKind.Cross || k == CursorKind.No || k == CursorKind.Pen || k == CursorKind.Up || (k >= CursorKind.SizeNS && k <= CursorKind.SizeAll); }
 
         // The marbled blue ball from the photo.
         static void DrawBall(Graphics g, Color edge, float x, float y, float r, float rot, float a)
@@ -454,6 +477,17 @@ namespace CatCursor
             g.Restore(st);
         }
 
+        static void Solid(Graphics g, GraphicsPath p, Color c)
+        {
+            using (Pen o = new Pen(Sticker, 3.2f)) { o.LineJoin = LineJoin.Round; g.DrawPath(o, p); } using (SolidBrush b = new SolidBrush(c)) g.FillPath(b, p);
+        }
+        /// <summary>The busy ring: one turn a second.</summary>
+        static void Spinner(Graphics g, float x, float y, float r, float w, float time)
+        {
+            float at = time % 1 * 360; using (Pen o = new Pen(Sticker, w + 2.8f)) using (Pen k = new Pen(Color.FromArgb(222, 208, 192), w)) using (Pen a = new Pen(Ginger, w))
+            { a.StartCap = a.EndCap = LineCap.Round; g.DrawEllipse(o, x - r, y - r, r * 2, r * 2); g.DrawEllipse(k, x - r, y - r, r * 2, r * 2); g.DrawArc(a, x - r, y - r, r * 2, r * 2, at, 110); }
+        }
+
         static void TwoTone(Graphics g, GraphicsPath p, float w)
         {
             using (Pen o = new Pen(Sticker, w + 2.6f)) using (Pen k = new Pen(Ink, w))
@@ -486,13 +520,26 @@ namespace CatCursor
                             using (Matrix m = new Matrix()) { m.Rotate(r); p.Transform(m); }
                             TwoTone(g, p, 1.7f); return;
                         }
+                    case CursorKind.Up:
+                        p.AddLine(0, 0, 0, 18); p.StartFigure(); p.AddLines(new PointF[] { V(-4.8f, 5), V(0, 0), V(4.8f, 5) }); TwoTone(g, p, 1.9f); return;
+                    case CursorKind.Pen:
+                        p.AddPolygon(new PointF[] { V(0, 0), V(1.6f, 5.6f), V(13, 17), V(17, 13), V(5.6f, 1.6f) }); Solid(g, p, Ink);
+                        using (Pen l = new Pen(Color.White, 1)) g.DrawLine(l, 2.6f, 6, 6, 2.6f); return;
+                    case CursorKind.Help:
+                        if (s.Tip != "arrow") return; using (StringFormat f = new StringFormat(StringFormat.GenericTypographic)) lock (Font) p.AddString("?", Font, 0, 17, new PointF(14, -3), f); Solid(g, p, Ink); return;
+                    case CursorKind.Pin:
+                        if (s.Tip != "arrow") return; p.AddArc(14, -1, 10, 10, 150, 240); p.AddLine(23.3f, 6.5f, 19, 14); p.CloseFigure(); Solid(g, p, Ink); Ell(g, Color.White, 19, 4, 1.8f, 1.8f); return;
+                    case CursorKind.Person:
+                        if (s.Tip != "arrow") return; p.AddEllipse(16, -1, 6, 6); p.AddArc(13.5f, 6, 11, 11, 180, 180); p.CloseFigure(); Solid(g, p, Ink); return;
+                    case CursorKind.Wait: if (s.Tip == "arrow") Spinner(g, 0, 0, 9, 3.4f, s.Time); return;
+                    case CursorKind.AppStarting: if (s.Tip == "arrow") Spinner(g, 18.5f, 4.5f, 5.4f, 2.6f, s.Time); return;
                     case CursorKind.No:
                         using (Pen o = new Pen(Sticker, 5)) using (Pen k = new Pen(Color.FromArgb(214, 62, 50), 2.4f))
                         { g.DrawEllipse(o, -7, -7, 14, 14); g.DrawEllipse(k, -7, -7, 14, 14); g.DrawLine(k, -4.7f, -4.7f, 4.7f, 4.7f); }
                         return;
                 }
             }
-            if (s.Kind == CursorKind.Hand)
+            if (s.Kind == CursorKind.Hand && s.Tip != "arrow")
                 using (Pen o = new Pen(Sticker, 3.6f)) using (Pen k = new Pen(Ginger, 1.7f))
                 { float r = 4.6f + Sin(s.Time * 5) * .5f; g.DrawEllipse(o, -r, -r, r * 2, r * 2); g.DrawEllipse(k, -r, -r, r * 2, r * 2); }
         }
@@ -506,7 +553,7 @@ namespace CatCursor
 
         static void DrawVolume(Graphics g, Scene s)
         {
-            float a = Clamp(s.VolAlpha, 0, 1), w = 86, h = 17, x = Clamp(-Cos(s.Yaw) * 36, -80, 80) - w / 2, y = 15 + Math.Max(0, -Sin(s.Yaw)) * 48 + s.Down * Cam.SinP;
+            float a = Clamp(s.VolAlpha, 0, 1), w = 86, h = 17, x = Clamp(-Cos(s.Yaw) * 36, -80, 80) - w / 2, y = (s.Tip == "arrow" ? Math.Max(15, 25 / s.Style.Size) : 15) + Math.Max(0, -Sin(s.Yaw)) * 48 + s.Down * Cam.SinP;
             using (GraphicsPath sh = Pill(x - .5f, y + 1, w + 1, h + 1)) using (SolidBrush b = new SolidBrush(Color.FromArgb((int)(a * 45), 40, 25, 15))) g.FillPath(b, sh);
             using (GraphicsPath p = Pill(x, y, w, h)) using (SolidBrush b = new SolidBrush(A(Sticker, a))) g.FillPath(b, p);
             float bx = x + 9, bw = 46, by = y + h / 2 - 2.8f; Color on = s.VolMuted ? Color.FromArgb(170, 162, 154) : Ginger;

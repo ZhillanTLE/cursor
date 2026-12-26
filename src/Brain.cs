@@ -5,7 +5,7 @@ using System.Drawing;
 
 namespace CatCursor
 {
-    enum CursorKind { Arrow, IBeam, Wait, AppStarting, Cross, Hand, No, Help, SizeNS, SizeWE, SizeNWSE, SizeNESW, SizeAll, Custom, Hidden }
+    enum CursorKind { Arrow, IBeam, Wait, AppStarting, Cross, Hand, No, Help, SizeNS, SizeWE, SizeNWSE, SizeNESW, SizeAll, Pen, Up, Pin, Person, Custom, Hidden }
     enum Ev { LeftDown, LeftUp, RightDown, RightUp, MiddleDown, MiddleUp, Scroll, Volume }
 
     /// <summary>What he does while the mouse is left alone. Slow and small on purpose: he sits where you are reading.</summary>
@@ -18,6 +18,8 @@ namespace CatCursor
         public float? LockYaw;
         /// <summary>When set, this is all he does while idle. Used by the frame viewer.</summary>
         public Idle Only = Idle.None;
+        /// <summary>True while Windows shows a spinner, which needs a steady frame rate to turn smoothly.</summary>
+        public bool Waiting { get { return Scene.Kind == CursorKind.Wait || Scene.Kind == CursorKind.AppStarting; } }
         public Idle Showing { get { return show; } }
         /// <summary>True once he has settled in a pose where only his breath and tail tip move, so a few frames a second will do.</summary>
         public bool Settled { get { return now - showFrom > 1.5f && (show == Idle.Nap || show == Idle.Loaf || show == Idle.Sploot); } }
@@ -124,7 +126,7 @@ namespace CatCursor
             move += (Clamp((speed - 35) / 260, 0, 1) - move) * (1 - (float)Math.Exp(-dt * 12));
             if (left && !dragging && Math.Abs(x - leftX) + Math.Abs(y - leftY) > 7) dragging = true;
             reach = !dragging && (now - tRight < .13f || (right && now - tRight < 3 && move < .2f));
-            float idle = now - lastInput; bool waiting = kind == CursorKind.Wait || kind == CursorKind.AppStarting; if (waiting) idle = Math.Min(idle, 1);
+            float idle = now - lastInput; bool waiting = Waiting; if (waiting) idle = Math.Min(idle, 1);
             if (waiting || idle < Rest) show = Idle.None; else if (show == Idle.None || now > showTill) Next(idle);
             float shown = now - showFrom; asleep = show == Idle.Nap && shown > .7f;
             float turn = Heading(dt, dx, dz, idle, gapL, gapT, gapR, gapB);
@@ -188,7 +190,7 @@ namespace CatCursor
                 // keep his body on the screen: swing it to the inside of any edge we are close to
                 // straight up would put his head on top of whatever you are pointing at, so veer to one side
                 if (Sin(yawWant) < 0 && Math.Abs(Cos(yawWant)) < .55f) yawWant = (Cos(yawWant) < 0 || (Cos(yawWant) < .1f && Cos(yaw) < 0)) ? -2.15f : -.99f;
-                float ix = gl < 58 ? 1 : gr < 58 ? -1 : 0, iz = gb < 24 ? -1 : 0;
+                float far = Scene.Tip == "arrow" ? 22 : 0, ix = gl < 58 + far ? 1 : gr < 58 + far ? -1 : 0, iz = gb < 24 + far ? -1 : 0;
                 if (gt < 60 && !left && !reach) { float side = Math.Abs(Cos(yawWant)) > .1f ? Cos(yawWant) : Cos(yaw); if (ix != 0) side = -ix; yawWant = side < 0 ? 2.95f : .19f; }   // side-on, tucked in below (see duck)
                 else if ((ix != 0 || iz != 0) && !left && !reach)
                 {
@@ -328,7 +330,12 @@ namespace CatCursor
             u = now - tWake; if (u < .35f) Scene.Jump += 12 * Sin(u / .35 * Math.PI);
 
             bool glyph = Scene.Kind == CursorKind.IBeam || (Scene.Kind >= CursorKind.SizeNS && Scene.Kind <= CursorKind.SizeAll) || Scene.Kind == CursorKind.Cross || Scene.Kind == CursorKind.No;
-            Scene.Back += ((glyph && !dragging ? 13 : Math.Min(13, Scene.Down * .5f)) - Scene.Back) * (1 - (float)Math.Exp(-dt * 18));
+            float back = glyph && !dragging ? 13 : Math.Min(13, Scene.Down * .5f);
+            if (Scene.Tip == "arrow")
+            {   // stay a step behind the arrow, and one more where he comes from the side its tail points to; pounce up to it, not over it
+                float side = Math.Max(0, -Cos(yaw) * .5f - Sin(yaw) * .85f); back = (press ? 12 : 22) + side * 18 / Scene.Style.Size;
+            }
+            Scene.Back += (back - Scene.Back) * (1 - (float)Math.Exp(-dt * 18));
         }
         float sway;
         static float Run(float speed) { return Clamp((speed - 750) / 700, 0, 1); }
@@ -361,7 +368,9 @@ namespace CatCursor
 
         void Effects(float dt, bool ball, float bf, float bu, float idle)
         {
-            Scene s = Scene; if (ball && s.BallAlpha < .05f) { s.BallF = bf; s.BallU = bu; }
+            Scene s = Scene; bool see = s.Style.See == "always" || (s.Style.See == "text" && (s.Kind == CursorKind.IBeam || s.Kind == CursorKind.Cross || s.Kind == CursorKind.Pen));
+            s.Solid += ((see ? .3f : 1) - s.Solid) * (1 - (float)Math.Exp(-dt * 12)); if (!see && s.Solid > .985f) s.Solid = 1;
+            if (ball && s.BallAlpha < .05f) { s.BallF = bf; s.BallU = bu; }
             float k = 1 - (float)Math.Exp(-dt * 14); s.BallAlpha += ((ball ? 1 : 0) - s.BallAlpha) * k; if (!ball && s.BallAlpha < .02f) s.BallAlpha = 0;
             if (ball) { s.BallF += (bf - s.BallF) * k; s.BallU += (bu - s.BallU) * k; }
             s.BallRot = (s.BallRot + scrollSpin * dt) % 360; scrollSpin *= (float)Math.Exp(-dt * 3);

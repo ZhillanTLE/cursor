@@ -24,7 +24,7 @@ namespace CatCursor
 
     class Clip
     {
-        public string Id, Name; public float Secs, Vx; public int Frames, At;
+        public string Id, Name; public float Secs, Vx; public int Frames, At; public bool Real;   // Real: shows the actual pointer with him behind it
         public Action<Sim> Setup; public Action<Sim, int> Each;
 
         public static readonly List<Clip> All = Build();
@@ -57,12 +57,11 @@ namespace CatCursor
             l.Add(C("yawn", "Stretch and yawn", Brain.YawnSecs, 30, 15, 0, idle(Idle.Yawn, 0), null));
             l.Add(C("sleep", "Sleep", 3.7f, 30, 15, 0, idle(Idle.Nap, 4.5f), null));
             l.Add(C("wake", "Wake up", 1, 20, 4, 0, idle(Idle.Nap, 10.5f), (s, i) => { if (i == 0) s.Run(.02f, 60, 0); }));
-            l.Add(C("text", "Over text", 1, 20, 10, 0, s => { s.K = CursorKind.IBeam; s.Run(.4f, 0, 0); }, null));
-            l.Add(C("link", "Over a link", 1, 20, 10, 0, s => { s.K = CursorKind.Hand; s.Run(.4f, 0, 0); }, null));
-            l.Add(C("resize", "Resize", 1, 20, 10, 0, s => { s.K = CursorKind.SizeNWSE; s.Run(.4f, 0, 0); }, null));
-            l.Add(C("move", "Move something", 1, 20, 10, 0, s => { s.K = CursorKind.SizeAll; s.Run(.4f, 0, 0); }, null));
-            l.Add(C("no", "Not allowed", 1, 20, 10, 0, s => { s.K = CursorKind.No; s.Run(.4f, 0, 0); }, null));
-            l.Add(C("busy", "Loading", 1.4f, 20, 10, 0, s => { s.K = CursorKind.Wait; s.Run(1, 0, 0); }, null));
+            // every pointer Windows can ask for by hovering; the pen, up arrow, pin and person only come up in special apps
+            Action<string, string, CursorKind> over = (id, name, k) => { Clip c = C(id, name, 1, 20, 10, 0, s => { s.K = k; s.Run(1, 0, 0); }, null); c.Real = true; l.Add(c); };
+            over("text", "Over text", CursorKind.IBeam); over("link", "Over a link", CursorKind.Hand); over("working", "Working", CursorKind.AppStarting); over("busy", "Loading", CursorKind.Wait);
+            over("help", "Help", CursorKind.Help); over("precise", "Precise", CursorKind.Cross); over("no", "Not allowed", CursorKind.No); over("move", "Move something", CursorKind.SizeAll);
+            over("resize", "Resize", CursorKind.SizeNWSE); over("widen", "Widen", CursorKind.SizeWE);
             return l;
         }
         public static Clip Find(string id) { foreach (Clip c in All) if (c.Id == id) return c; return All[0]; }
@@ -70,7 +69,7 @@ namespace CatCursor
         /// <summary>Plays the clip facing the given way (radians) and hands over each finished frame.</summary>
         public void Play(float yaw, Style look, Action<int, Scene> frame)
         {
-            Sim s = new Sim(); if (look != null) { look.Nap = 1.5f; s.B.Scene.Wear(look); }   // the scripts are timed for this nap
+            Sim s = new Sim(); if (look == null) look = new Style(); look.Nap = 1.5f; look.Tip = Real ? "arrow" : "dot"; look.See = "off"; s.B.Scene.Wear(look);   // the scripts are timed for this nap, and here he is the subject, not the pointer
             s.Yaw = yaw; s.B.LockYaw = yaw; Setup(s);
             for (int i = 0; i < Frames; i++) { if (Each != null) Each(s, i); s.Run(Secs / Frames, Vx, 0); frame(i, s.B.Scene); }
         }
@@ -81,7 +80,7 @@ namespace CatCursor
         /// <summary>Draws one frame with the cat's middle, not the pointer, in the centre.</summary>
         public static void Centred(Canvas g, Scene sc, float yaw, int w, int h, float scale, bool bones)
         {
-            sc.Bones = bones; new CatRenderer().Draw(g, sc, w / 2f + 38 * scale * (float)Math.Cos(yaw), h * .665f + 38 * scale * Cam.SinP * (float)Math.Sin(yaw), scale);
+            bool real = sc.Tip == "arrow"; float mid = real ? 46 : 38, up = real ? 9 * scale : 0; if (real) scale *= .88f; sc.Bones = bones; new CatRenderer().Draw(g, sc, w / 2f + mid * scale * (float)Math.Cos(yaw), h * .665f - up + mid * scale * Cam.SinP * (float)Math.Sin(yaw), scale);
         }
         /// <summary>Frames of one clip in a grid, 6 per row. only >= 0 renders just that frame.</summary>
         public static Bitmap Sheet(Clip clip, int w, int h, float scale, float yaw, bool bones, int only, Style look)

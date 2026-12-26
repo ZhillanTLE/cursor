@@ -72,6 +72,12 @@ namespace CatCursor
             for (int y = T; y < B; y++) { uint* p = px + y * W; for (int x = L; x < R; x++) p[x] = 0; }
             ResetBounds();
         }
+        /// <summary>Makes everything drawn so far partly see-through.</summary>
+        public void Fade(float solid)
+        {
+            uint a = (uint)(Math.Max(0, Math.Min(1, solid)) * 256);
+            for (int y = T; y < B; y++) { uint* p = px + y * W; for (int x = L; x < R; x++) { uint c = p[x]; if (c != 0) p[x] = ((c & 0xFF00FF) * a >> 8 & 0xFF00FF) | ((c >> 8 & 0xFF00FF) * a & 0xFF00FF00); } }
+        }
         void Grow(int l, int t, int r, int b) { if (l < L) L = Math.Max(0, l); if (t < T) T = Math.Max(0, t); if (r > R) R = Math.Min(W, r); if (b > B) B = Math.Min(H, b); }
 
         /// <summary>GDI+ for effects that are rarely on screen. (x, y, rx, ry) bounds what will be drawn, in cat units.</summary>

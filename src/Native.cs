@@ -68,10 +68,10 @@ namespace CatCursor
     {
         public enum Look { Native, Hidden, Cat }
         const int MarkX = 7, MarkY = 3, Blank = 32;   // a hotspot no real cursor uses, so we can recognise our own blank one
-        static readonly uint[] Ids = { 32512, 32513, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650, 32651 };
-        static readonly CursorKind[] Kinds = { CursorKind.Arrow, CursorKind.IBeam, CursorKind.Wait, CursorKind.Cross, CursorKind.Arrow, CursorKind.SizeNWSE, CursorKind.SizeNESW, CursorKind.SizeWE, CursorKind.SizeNS, CursorKind.SizeAll, CursorKind.No, CursorKind.Hand, CursorKind.AppStarting, CursorKind.Help };
+        static readonly uint[] Ids = { 32512, 32513, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650, 32651, 32631, 32671, 32672 };
+        static readonly CursorKind[] Kinds = { CursorKind.Arrow, CursorKind.IBeam, CursorKind.Wait, CursorKind.Cross, CursorKind.Up, CursorKind.SizeNWSE, CursorKind.SizeNESW, CursorKind.SizeWE, CursorKind.SizeNS, CursorKind.SizeAll, CursorKind.No, CursorKind.Hand, CursorKind.AppStarting, CursorKind.Help, CursorKind.Pen, CursorKind.Pin, CursorKind.Person };
         readonly Dictionary<IntPtr, CursorKind> known = new Dictionary<IntPtr, CursorKind>();
-        IntPtr blank, cat; public Look Current = Look.Native;
+        IntPtr blank; readonly IntPtr[] still = new IntPtr[2]; public Look Current = Look.Native;
 
         public static void Restore() { Win.SystemParametersInfo(0x57, 0, IntPtr.Zero, 0); }   // SPI_SETCURSORS: reload the user's own scheme
 
@@ -81,10 +81,11 @@ namespace CatCursor
             Win.ICONINFO ii = new Win.ICONINFO(); ii.HotX = MarkX; ii.HotY = MarkY; ii.Mask = Win.CreateBitmap(Blank, Blank * 2, 1, 1, and); blank = Win.CreateIconIndirect(ref ii); Win.DeleteObject(ii.Mask);
             if (blank == IntPtr.Zero) throw new InvalidOperationException("Could not create the blank cursor.");
         }
-        public void SetCat(Bitmap b, int hotX, int hotY)
+        /// <param name="which">0 for the arrow, 1 for the link hand.</param>
+        public void SetCat(int which, Bitmap b, int hotX, int hotY)
         {
-            if (cat != IntPtr.Zero) Win.DestroyIcon(cat);
-            IntPtr h = b.GetHicon(); Win.ICONINFO ii; Win.GetIconInfo(h, out ii); ii.Icon = false; ii.HotX = hotX; ii.HotY = hotY; cat = Win.CreateIconIndirect(ref ii);
+            if (still[which] != IntPtr.Zero) Win.DestroyIcon(still[which]);
+            IntPtr h = b.GetHicon(); Win.ICONINFO ii; Win.GetIconInfo(h, out ii); ii.Icon = false; ii.HotX = hotX; ii.HotY = hotY; still[which] = Win.CreateIconIndirect(ref ii);
             Win.DeleteObject(ii.Mask); Win.DeleteObject(ii.Color); Win.DestroyIcon(h);
         }
         public void Set(Look l, bool force)
@@ -92,7 +93,7 @@ namespace CatCursor
             if (l == Current && !force) return;
             if (l != Look.Hidden || Current == Look.Cat) Restore();
             if (l == Look.Hidden) foreach (uint id in Ids) Win.SetSystemCursor(Win.CopyIcon(blank), id);
-            if (l == Look.Cat && cat != IntPtr.Zero) { Win.SetSystemCursor(Win.CopyIcon(cat), 32512); Win.SetSystemCursor(Win.CopyIcon(cat), 32649); }
+            if (l == Look.Cat) for (int i = 0; i < 2; i++) if (still[i] != IntPtr.Zero) Win.SetSystemCursor(Win.CopyIcon(still[i]), i == 0 ? 32512u : 32649u);
             Current = l; Refresh();
         }
         void Refresh() { known.Clear(); for (int i = 0; i < Ids.Length; i++) { IntPtr h = Win.LoadCursor(IntPtr.Zero, (IntPtr)Ids[i]); if (h != IntPtr.Zero) known[h] = Kinds[i]; } }
@@ -109,7 +110,7 @@ namespace CatCursor
             if (Win.GetIconInfo(ci.Cursor, out ii)) { if (ii.HotX == MarkX && ii.HotY == MarkY && ii.Color == IntPtr.Zero) k = CursorKind.Arrow; if (ii.Mask != IntPtr.Zero) Win.DeleteObject(ii.Mask); if (ii.Color != IntPtr.Zero) Win.DeleteObject(ii.Color); }
             if (known.Count > 400) Refresh(); known[ci.Cursor] = k; return k;
         }
-        public void Dispose() { Restore(); if (blank != IntPtr.Zero) Win.DestroyIcon(blank); if (cat != IntPtr.Zero) Win.DestroyIcon(cat); blank = cat = IntPtr.Zero; }
+        public void Dispose() { Restore(); if (blank != IntPtr.Zero) Win.DestroyIcon(blank); blank = IntPtr.Zero; for (int i = 0; i < 2; i++) { if (still[i] != IntPtr.Zero) Win.DestroyIcon(still[i]); still[i] = IntPtr.Zero; } }
     }
 
     struct InputEvent { public Ev Kind; public float Value; public bool Flag; }

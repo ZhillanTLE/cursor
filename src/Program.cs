@@ -119,15 +119,23 @@ namespace CatCursor
             edges = new ToolStripMenuItem("Outline colour");
             for (int i = 0; i < Edge.Names.Length; i++) { string code = Edge.Codes[i]; ToolStripMenuItem it = new ToolStripMenuItem(Edge.Names[i], Swatch(code), (s, e) => SetOutline(code, true)); it.Tag = code; edges.DropDownItems.Add(it); }
             edges.DropDownItems.Add(new ToolStripSeparator()); edges.DropDownItems.Add(new ToolStripMenuItem("Custom...", null, (s, e) => PickOutline())); SetOutline(set.Outline, false); menu.Items.Add(edges);
-            ToolStripMenuItem dot = new ToolStripMenuItem("Show the click dot"); menu.Opening += (s, e) => dot.Checked = set.Dot; dot.Click += (s, e) => { set.Dot = !set.Dot; set.Save(); BuildStill(); refresh = true; }; menu.Items.Add(dot);
+            menu.Items.Add(Choice(menu, "Pointer tip", new string[] { "Arrow", "Dot", "None" }, new string[] { "arrow", "dot", "none" }, () => set.Tip, x => set.Tip = x));
+            menu.Items.Add(Choice(menu, "Fades", new string[] { "Never", "Over text", "Always" }, new string[] { "off", "text", "always" }, () => set.See, x => set.See = x));
             ToolStripMenuItem run = new ToolStripMenuItem("Start with Windows"); menu.Opening += (s, e) => run.Checked = Settings.Startup; run.Click += (s, e) => { Settings.Startup = !Settings.Startup; }; menu.Items.Add(run);
             menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("Quit", null, (s, e) => done = true);
             using (Canvas g = new Canvas(64, 64))
             {
-                Sim s = new Sim(); s.Yaw = 1.57f; s.B.LockYaw = s.Yaw; s.B.Scene.Style = set; s.B.Scene.ShowDot = false; s.Run(1, 0, 0); PointF p = s.B.Scene.Screen(-9, 52, 0); const float k = 1.35f; cat.Draw(g, s.B.Scene, 32 - p.X * k, 36 - p.Y * k, k);
+                Sim s = new Sim(); s.Yaw = 1.57f; s.B.LockYaw = s.Yaw; s.B.Scene.Style = new Style(); s.B.Scene.Tip = "none"; s.B.Scene.Style.See = "off"; s.B.Scene.Outline = set.OutlineColor; s.Run(1, 0, 0); PointF p = s.B.Scene.Screen(-9, 52, 0); const float k = 1.35f; cat.Draw(g, s.B.Scene, 32 - p.X * k, 36 - p.Y * k, k);
                 IntPtr hi = g.Bmp.GetHicon(); tray.Icon = Icon.FromHandle(hi);
             }
             tray.Text = "Cat cursor"; tray.ContextMenuStrip = menu; tray.Visible = true;
+        }
+
+        ToolStripMenuItem Choice(ContextMenuStrip menu, string name, string[] labels, string[] values, Func<string> get, Action<string> put)
+        {
+            ToolStripMenuItem top = new ToolStripMenuItem(name);
+            for (int i = 0; i < values.Length; i++) { string v = values[i]; ToolStripMenuItem it = new ToolStripMenuItem(labels[i]); menu.Opening += (s, e) => it.Checked = get() == v; it.Click += (s, e) => { put(v); set.Save(); BuildStill(); refresh = true; }; top.DropDownItems.Add(it); }
+            return top;
         }
 
         ToolStripMenuItem edges; volatile bool picking;
@@ -173,10 +181,10 @@ namespace CatCursor
         /// <summary>A still of the same cat, used as a true cursor where no overlay may appear (Start menu, search...).</summary>
         void BuildStill()
         {
-            const int S = 128; float k = Math.Min(scale, S / 128f);
-            using (Canvas g = new Canvas(S, S))
+            const int S = 128; float k = Math.Min(scale, S / (set.Tip == "arrow" ? 118 + 25 / set.Size : 128));   // room below for the arrow
+            for (int i = 0; i < 2; i++) using (Canvas g = new Canvas(S, S))
             {
-                Sim s = new Sim(); s.Yaw = 2.2f; s.B.LockYaw = 2.2f; s.B.Scene.Wear(set); s.Run(1.2f, 0, 0); int hx = (int)(14 * k), hy = (int)(118 * k); cat.Draw(g, s.B.Scene, hx, hy, k); cursors.SetCat(g.Bmp, hx, hy);
+                Sim s = new Sim(); s.K = i == 0 ? CursorKind.Arrow : CursorKind.Hand; s.Yaw = 2.2f; s.B.LockYaw = 2.2f; s.B.Scene.Wear(set); s.Run(1.2f, 0, 0); int hx = (int)(Math.Max(14, 8 / set.Size) * k), hy = (int)(118 * k); cat.Draw(g, s.B.Scene, hx, hy, k); cursors.SetCat(i, g.Bmp, hx, hy);
             }
         }
 
@@ -242,7 +250,7 @@ namespace CatCursor
                 {
                     float u = 1 / scale; brain.Scene.Wear(set);
                     brain.Update((float)(now - last), p.X * u, p.Y * u, (p.X - area.L) * u, (p.Y - area.T) * u, (area.R - p.X) * u, (area.B - p.Y) * u, kind); last = now;
-                    bool busy = show && brain.Busy; frame = now + (busy ? 1 / 60.0 : !show ? .2 : brain.Settled ? 1 / 12.0 : 1 / 20.0); Timer(busy);
+                    bool busy = show && brain.Busy; frame = now + (busy ? 1 / 60.0 : !show ? .2 : brain.Waiting ? 1 / 30.0 : brain.Settled ? 1 / 12.0 : 1 / 20.0); Timer(busy);
                     if (show) { canvas.Clear(); cat.Draw(canvas, brain.Scene, OrgX * scale, OrgY * scale, scale); p = Pointer(); Keep(ref p); Present(p); }
                 }
                 else if (moved && !brain.Busy) frame = now;   // woke up: go straight to full speed

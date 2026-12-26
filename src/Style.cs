@@ -43,7 +43,8 @@ namespace CatCursor
         public float Size = 1, Fluff = 1.35f, Belly = 1.05f, Bounce = 1, Tail = 1;
         /// <summary>Seconds after the last movement before he curls up. 0 means he stays awake.</summary>
         public float Nap = 1.5f;
-        public bool Dot = true, Effects = true; public string Coat = "ginger", Eyes = "gold", Outline = Edge.Default;
+        /// <summary>Tip: what marks the exact click point (arrow, dot, none). See: when he turns see-through (off, text, always).</summary>
+        public string Tip = "arrow", See = "text"; public bool Effects = true; public string Coat = "ginger", Eyes = "gold", Outline = Edge.Default;
         public Skin Skin { get { return CatCursor.Skin.All[Coat]; } }
         public Color OutlineColor { get { Color c; Edge.TryParse(Outline, out c); return c; } }
         public Color Eye { get { return CatCursor.Skin.Eyes[Eyes]; } }
@@ -63,7 +64,8 @@ namespace CatCursor
                     case "bounce": if (n) s.Bounce = In(f, .3f, 2); break;
                     case "tail": if (n) s.Tail = In(f, 0, 2.5f); break;
                     case "nap": if (n) s.Nap = f <= 0 ? 0 : In(f, 1.5f, 600); break;
-                    case "dot": s.Dot = v == "1"; break;
+                    case "tip": if (v == "arrow" || v == "dot" || v == "none") s.Tip = v; break;
+                    case "see": if (v == "off" || v == "text" || v == "always") s.See = v; break;
                     case "effects": s.Effects = v == "1"; break;
                     case "coat": if (CatCursor.Skin.All.ContainsKey(v)) s.Coat = v; break;
                     case "outline": { Color c; if (Edge.TryParse(v, out c)) s.Outline = v; break; }
@@ -75,7 +77,7 @@ namespace CatCursor
         static float In(float v, float a, float b) { return Math.Max(a, Math.Min(b, v)); }
         public override string ToString()
         {
-            return string.Format(CultureInfo.InvariantCulture, "size={0}\ndot={1}\ncoat={2}\neyes={3}\nfluff={4}\nbelly={5}\nbounce={6}\ntail={7}\nnap={8}\neffects={9}\noutline={10}\n", Size, Dot ? 1 : 0, Coat, Eyes, Fluff, Belly, Bounce, Tail, Nap, Effects ? 1 : 0, Outline);
+            return string.Format(CultureInfo.InvariantCulture, "size={0}\ntip={1}\ncoat={2}\neyes={3}\nfluff={4}\nbelly={5}\nbounce={6}\ntail={7}\nnap={8}\neffects={9}\noutline={10}\nsee={11}\n", Size, Tip, Coat, Eyes, Fluff, Belly, Bounce, Tail, Nap, Effects ? 1 : 0, Outline, See);
         }
 
         /// <summary>When the file last changed, so the desktop cat can follow the app page.</summary>
