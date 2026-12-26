@@ -2,7 +2,7 @@
 const cat=document.createElement('canvas'),cx=cat.getContext('2d');cat.id='cat';cat.setAttribute('aria-hidden','true');document.body.append(cat);
 let ws,ready=false,on=!!localStorage.welcomed,hot=[0,0],mouse=null,kind='Arrow',look='',size=1;
 const send=m=>{if(ws&&ws.readyState===1)ws.send(m)},ev=(n,v=0)=>send(`e ${n} ${v} 0`);
-const kinds={text:'IBeam',pointer:'Hand','nwse-resize':'SizeNWSE',move:'SizeAll','not-allowed':'No',wait:'Wait'};
+const kinds={text:'IBeam',pointer:'Hand','nwse-resize':'SizeNWSE','ew-resize':'SizeWE',move:'SizeAll','not-allowed':'No',wait:'Wait',progress:'AppStarting',help:'Help',crosshair:'Cross'};
 const show=()=>document.body.classList.toggle('cat',!!(ready&&mouse&&on));
 const place=()=>{if(mouse)cat.style.transform=`translate(${mouse.x-hot[0]/devicePixelRatio}px,${mouse.y-hot[1]/devicePixelRatio}px)`};
 function pos(){const m=mouse||{x:innerWidth/2,y:innerHeight/2},f=n=>(n/size).toFixed(2);send(`m ${f(m.x)} ${f(m.y)} ${f(m.x)} ${f(m.y)} ${f(innerWidth-m.x)} ${f(innerHeight-m.y)} ${kind}`)}
@@ -15,7 +15,7 @@ function connect(){
   };
   ws.onclose=()=>{ready=false;show();setTimeout(connect,1000)};
 }
-addEventListener('pointermove',e=>{mouse={x:e.clientX,y:e.clientY};const b=e.buttons?null:e.target.closest?.('button,input');kind=b?kinds[b.style.cursor]||'Hand':'Arrow';place();pos();show()},{passive:true});
+addEventListener('pointermove',e=>{mouse={x:e.clientX,y:e.clientY};const b=e.buttons?null:e.target.closest?.('button,input');kind=b?kinds[b.style.cursor]||'Hand':e.target.closest?.('h2,p,span')?'IBeam':'Arrow';place();pos();show()},{passive:true});
 document.documentElement.addEventListener('pointerleave',()=>{mouse=null;show()});
 const names=['Left','Middle','Right'];
 addEventListener('mousedown',e=>names[e.button]&&ev(names[e.button]+'Down'));addEventListener('mouseup',e=>names[e.button]&&ev(names[e.button]+'Up'));

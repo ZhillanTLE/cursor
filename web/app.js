@@ -15,7 +15,7 @@ const cats=[{name:'Mumu (Mufasa)',icon:'mumu.webp',look:{coat:'ginger',eyes:'gol
 const isCat=(c,l)=>Object.entries(c.look).every(([k,v])=>l[k]===v);
 
 /* ---------- settings: `look` is the file the desktop cat follows, `sys` belongs to Windows ---------- */
-const base={size:1,dot:1,...cats[0].look,bounce:1,tail:1,nap:1.5,effects:1,outline:'#fafaf6'};
+const base={size:1,tip:'arrow',see:'text',...cats[0].look,bounce:1,tail:1,nap:1.5,effects:1,outline:'#fafaf6'};
 let look={...base};const sys={on:0,startup:0};
 const text=l=>Object.entries(l).map(e=>e.join('=')).join(';');
 const parse=t=>{const l={...base};for(const r of t.split('\n')){const [k,v]=r.trim().split('=');if(k in base&&v!=='')l[k]=typeof base[k]==='number'?+v:v}return l};
@@ -23,12 +23,13 @@ const onoff=[[1,'On'],[0,'Off']];
 const row={
   on:['on','Pointer','text',[[1,'Mumu'],[0,'Normal']]],
   size:['size','Size','text',[[.75,'S','Small'],[1,'M','Medium'],[1.4,'L','Large'],[1.9,'XL','Majestic']]],
-  dot:['dot','Click dot','text',onoff],
+  tip:['tip','Tip','text',[['arrow','Arrow'],['dot','Dot'],['none','None']]],
+  see:['see','Fades','text',[['off','Never'],['text','Over text'],['always','Always']]],
   bounce:['bounce','Step','range',[.3,2]],tail:['tail','Tail','range',[0,2.5]],
   nap:['nap','Idles after','text',[[1.5,'1.5 s'],[10,'10 s'],[60,'1 min'],[0,'Never']]],
   effects:['effects','Effects','text',onoff],
   startup:['startup','Autostart','text',onoff]};
-const rows={setup:[row.size,row.nap,row.startup],cursor:[row.on,row.size,row.dot],animation:[row.bounce,row.tail,row.nap,row.effects],app:[row.startup]};
+const rows={setup:[row.size,row.nap,row.startup],cursor:[row.on,row.size,row.tip,row.see],animation:[row.bounce,row.tail,row.nap,row.effects],app:[row.startup]};
 for(const [part,list] of Object.entries(rows))for(const [key,name,type,opts] of list){
   const r=document.createElement('div'),box=document.createElement('div'),id=`${part}-${key}`;r.className='row';box.className=type;r.innerHTML=`<span id="${id}">${name}</span>`;r.append(box);$('#'+part).append(r);
   if(type==='range'){box.innerHTML=`<input type="range" data-key="${key}" min="${opts[0]}" max="${opts[1]}" step="0.01" aria-labelledby="${id}">`;box.firstChild.oninput=e=>set(key,+e.target.value);continue}
@@ -83,7 +84,8 @@ const groups={
   Try:[['walk','Move'],['left','Left click'],['right','Right click'],['middle','Middle click'],['drag','Drag'],['scrollup','Scroll'],['sleep','Keep still']],
   Mouse:[['walk','Walk'],['run','Run'],['left','Left click'],['right','Right click'],['middle','Middle click'],['drag','Drag'],['scrollup','Scroll up'],['scrolldown','Scroll down']],
   Idle:[['sleep','Nap'],['loaf','Loaf'],['sploot','Sploot'],['knead','Knead'],['watch','Watch'],['groom','Wash'],['sit','Purr'],['ball','Ball'],['yawn','Yawn'],['wake','Wake up']],
-  Windows:[['volup','Louder'],['voldown','Quieter'],['mute','Mute'],['text','Text','text'],['link','Link','pointer'],['resize','Resize','nwse-resize'],['move','Move','move'],['no','Blocked','not-allowed'],['busy','Loading','wait']]};
+  Pointers:[['text','Text','text'],['link','Link','pointer'],['working','Working','progress'],['busy','Loading','wait'],['help','Help','help'],['precise','Precise','crosshair'],['no','Blocked','not-allowed'],['move','Move','move'],['resize','Resize','nwse-resize'],['widen','Widen','ew-resize']],
+  Volume:[['volup','Louder'],['voldown','Quieter'],['mute','Mute']]};
 const idles=groups.Idle.slice(0,7).map(g=>g[0]),faces={right:1.2,volup:1.2,voldown:1.2,mute:1.2};
 const clips={idle:{}},lit={};for(const [id] of Object.values(groups).flat())clips[id]={};
 let tab='Mouse',sheetT;
@@ -95,7 +97,7 @@ for(const g of Object.keys(groups).slice(1)){const b=document.createElement('but
 function open(g){tab=g;$$('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===g));acts.forEach(a=>a.b.hidden=a.g!==g);$('#acts').style.setProperty('--n',Math.max(7,groups[g].length));fit();dress()}
 
 /* sheets are drawn on demand, once per look */
-const worn=()=>text(Object.fromEntries(Object.entries(look).filter(([k])=>!['size','nap','dot'].includes(k))));
+const worn=()=>text(Object.fromEntries(Object.entries(look).filter(([k])=>!['size','nap','tip','see'].includes(k))));
 async function sheet(id,q,t){const im=new Image();im.crossOrigin='anonymous';im.src=host.sheet(`id=${id}&${q}&look=${encodeURIComponent(t)}`);try{await im.decode();return im}catch{return null}}
 async function need(id){
   const c=clips[id],t=worn();if(!c.frames||c.worn===t||c.asked===t)return;c.asked=t;
