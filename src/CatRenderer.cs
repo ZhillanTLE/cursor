@@ -44,7 +44,7 @@ namespace CatCursor
         public static float Near(V3 w) { return w.C * CosP + w.B * SinP; }   // bigger = closer to the viewer
     }
 
-    enum Fx { Heart, Note, Zed, Spark, Ripple, Chevron, Exclaim, Puff }
+    enum Fx { Heart, Note, Zed, Spark, Ripple, Chevron, Exclaim, Puff, Plus, Minus }
 
     class Particle
     {
@@ -75,6 +75,12 @@ namespace CatCursor
         public List<Particle> Particles = new List<Particle>();
         public float BallAlpha, BallF, BallU, BallRot;
         public float VolAlpha, VolLevel; public bool VolMuted, Bones;
+        /// <summary>His magnifying glass. Lens: 0 is put away. Turn: 0 shows plus, half a turn shows minus. Grip: end of the handle on screen.</summary>
+        public float Lens, Turn; public PointF Grip;
+        /// <summary>How big he is around the pointer, and his head on top of that.</summary>
+        public float Zoom = 1, Big = 1;
+        /// <summary>Aside: steps out of the way of the pointer. Brow: one eyebrow up, 1 his right, -1 his left.</summary>
+        public float Aside, Brow;
         public string Tip = "arrow"; public float Solid = 1;   // Solid: 1 is his normal self, less lets the page show through him
         public CursorKind Kind = CursorKind.Arrow;
         public Color Outline = Color.FromArgb(250, 250, 246);
@@ -97,16 +103,16 @@ namespace CatCursor
             if (!dir) { u += Jump; f -= Back; }
             if (Yaw != atYaw) { atYaw = Yaw; cosY = (float)Math.Cos(Yaw); sinY = (float)Math.Sin(Yaw); }
             float cy = cosY, sy = sinY;
-            return new V3(f * cy - s * sy, u, f * sy + s * cy + (dir ? 0 : Down));
+            return new V3(f * cy - s * sy + (dir ? 0 : Aside), u, f * sy + s * cy + (dir ? 0 : Down));
         }
-        public PointF Screen(float f, float u, float s) { return Cam.Project(World(new V3(f, u, s), false)); }
+        public PointF Screen(float f, float u, float s) { PointF p = Cam.Project(World(new V3(f, u, s), false)); return new PointF(p.X * Zoom, p.Y * Zoom); }
         public PointF HeadTop { get { return Screen(Pose[P.HdF], Pose[P.HdU] + 19, Pose[P.HdS]); } }
     }
 
     class CatRenderer
     {
         /// <summary>Canvas that holds every pose in every direction, and where the pointer sits in it (cat units).</summary>
-        public const int UnitsW = 400, UnitsH = 330, OrgX = 200, OrgY = 174;
+        public const int UnitsW = 456, UnitsH = 370, OrgX = 228, OrgY = 214;
 
         // Colours of everything around him. His own are in Style.cs.
         static readonly Color Deep = Color.FromArgb(178, 82, 22);
@@ -182,7 +188,7 @@ namespace CatCursor
             {
                 float u = d.B * cr - d.C * sr, q = d.B * sr + d.C * cr, f = d.A * cp - u * sp; u = d.A * sp + u * cp; return new V3(f * cy - q * sy, u, f * sy + q * cy);
             }
-            public V3 At(V3 offset) { return c + Dir(offset) * HeadK; }
+            public V3 At(V3 offset) { return c + Dir(offset) * (HeadK * s.Big); }
             public PointF Pt(float y, float p, out float facing)
             {
                 V3 n = s.World(Dir(new V3(Cos(p * Rad) * Cos(y * Rad), Sin(p * Rad), Cos(p * Rad) * Sin(y * Rad))), true);
@@ -210,7 +216,7 @@ namespace CatCursor
         // ---------- the cat ----------
         void DrawCat(Canvas g, Scene s)
         {
-            float[] v = s.Pose; Skin skin = s.Style.Skin; float fl = v[P.Fluff] * s.Style.Fluff, chR = v[P.ChR] * s.Style.Belly, ruR = v[P.RuR] * s.Style.Belly;
+            float[] v = s.Pose; Skin skin = s.Style.Skin; float hk = HeadK * s.Big, fl = v[P.Fluff] * s.Style.Fluff, chR = v[P.ChR] * s.Style.Belly, ruR = v[P.RuR] * s.Style.Belly;
             V3 ch = new V3(v[P.ChF], v[P.ChU], v[P.ChS]), ru = new V3(v[P.RuF], v[P.RuU], v[P.RuS]), hd = new V3(v[P.HdF], v[P.HdU], v[P.HdS]);
             V3 mid = V3.Mix(ch, ru, .5f) + new V3(0, v[P.Arch], 0); V3[] spine = { ch, mid, ru }; float[] brad = { chR, (chR + ruR) * .52f, ruR };
             List<Part> parts = new List<Part>(); List<V3[]> bones = new List<V3[]>();
@@ -258,8 +264,9 @@ namespace CatCursor
                 bool front = i < 2; float sd = i % 2 == 0 ? 1 : -1; int q = paws[i]; V3 paw = new V3(v[q], v[q + 1], v[q + 2]);
                 V3 hip = front ? ch + new V3(1, -5, sd * 6) : ru + new V3(0, -4, sd * 7.5f);
                 V3 knee = V3.Mix(hip, paw, .5f) + new V3(front ? 1 : 4.5f, front ? 0 : 1, sd * .5f), hock = V3.Mix(knee, paw, front ? .6f : .55f) + new V3(front ? -.8f : -4.5f, 0, 0), toe = paw + new V3(3, -.3f, 0);
+                bool across = front && paw.C * sd < -9; if (across) { hip = hip + new V3(1, -5, sd * 3); knee = V3.Mix(hip, paw, .42f) + new V3(9, -7, 0); hock = V3.Mix(knee, paw, .55f) + new V3(2, -2, 0); }   // reaching over to his other side, elbow low
                 Part leg = new Part(); leg.Strand(s, new V3[] { hip, knee, hock, paw }, front ? new float[] { 7.2f, 5.8f, 4.7f, 4.6f } : new float[] { 10, 7.6f, 4.8f, 4.7f }, 6); leg.Add(s, paw, 5, toe, 4.8f);
-                leg.Depth = Cam.Near(s.World(hip, false)) + (front ? 1 : 0); if (front && paw.B > 24 && Math.Abs(paw.C) < 12 && s.World(new V3(1, 0, 0), true).C > -.2f) leg.Depth = 900; else if (front) leg.Depth = Math.Min(leg.Depth, headNear - .02f);   // washing: paw goes in front of the face
+                leg.Depth = Cam.Near(s.World(hip, false)) + (front ? 1 : 0); if (front && paw.B > 24 && Math.Abs(paw.C) < 12 && s.World(new V3(1, 0, 0), true).C > -.2f) leg.Depth = 900; else if (across) leg.Depth = headNear - .01f; else if (front) leg.Depth = Math.Min(leg.Depth, headNear - .02f);   // washing: paw goes in front of the face
                 PointF a = Cam.Project(s.World(hip, false)), b2 = Cam.Project(s.World(toe, false)), b0 = V(b2.X, b2.Y + 4.8f), a0 = V(a.X - (b0.X - a.X) * .6f, a.Y - (b0.Y - a.Y) * .6f);
                 bool far = Cam.Near(s.World(new V3(0, 0, sd), true)) < -.25f;   // legs on the other side sit in his own shade
                 if (far && leg.Depth < 900) leg.Depth = Math.Min(leg.Depth, (front ? fore : rear).Depth - .05f);   // and behind his body
@@ -289,15 +296,15 @@ namespace CatCursor
             parts.Add(plume);
 
             // head
-            Ball face = new Ball(s, hd, 16.5f * HeadK, v[P.HdYaw], v[P.HdPitch], v[P.HdRoll]); Part head = new Part();
-            head.Add(s, face.At(new V3(0, 0, -2.6f)), 16.2f * HeadK, face.At(new V3(0, 0, 2.6f)), 16.2f * HeadK); head.Add(s, face.At(new V3(2, -4, -6)), 12.8f * HeadK, face.At(new V3(2, -4, 6)), 12.8f * HeadK);
+            Ball face = new Ball(s, hd, 16.5f * hk, v[P.HdYaw], v[P.HdPitch], v[P.HdRoll]); Part head = new Part();
+            head.Add(s, face.At(new V3(0, 0, -2.6f)), 16.2f * hk, face.At(new V3(0, 0, 2.6f)), 16.2f * hk); head.Add(s, face.At(new V3(2, -4, -6)), 12.8f * hk, face.At(new V3(2, -4, 6)), 12.8f * hk);
             V3[] tips = new V3[2];
             for (int i = 0; i < 2; i++)
             {
                 float sd = i == 0 ? -1 : 1, fold = v[i == 0 ? P.EarL : P.EarR] * Rad; V3 root = EarRoot(sd);
                 V3 up = new V3(-.18f - .5f * Sin(fold), Cos(fold), sd * (.36f + Sin(fold))).Unit; tips[i] = root + up * 15.5f;
-                head.Add(s, face.At(root), 8 * HeadK, face.At(tips[i]), 1.7f * HeadK);
-                for (int k = 0; k < 2; k++) head.Add(s, face.At(new V3(0, -4 - k * 4.5f, sd * 11)), 5 * HeadK, face.At(new V3(-2.5f, -8.5f - k * 6, sd * (22 - k * 4) * (.8f + .2f * fl))), .7f);   // cheek ruffs
+                head.Add(s, face.At(root), 8 * hk, face.At(tips[i]), 1.7f * hk);
+                for (int k = 0; k < 2; k++) head.Add(s, face.At(new V3(0, -4 - k * 4.5f, sd * 11)), 5 * hk, face.At(new V3(-2.5f, -8.5f - k * 6, sd * (22 - k * 4) * (.8f + .2f * fl))), .7f);   // cheek ruffs
             }
             head.Depth = headNear; head.Line = .56f; head.LineFrom = V(0, 0); head.LineTo = V(0, 0);
             float ht = head.Top(), hb = head.Bottom(); PointF hc = Cam.Project(s.World(hd, false));
@@ -351,9 +358,13 @@ namespace CatCursor
             if (v[P.Tongue] > .1f) f.Disc(g, Color.FromArgb(240, 128, 126), 2, -25, 5, 6 * v[P.Tongue]);
             f.Disc(g, skin.Nose, 0, -12.5f, 5.2f, 3.6f);
 
+            float brow = Math.Abs(s.Brow);
+            if (brow > .1f && v[P.Mouth] < .08f) f.Stroke(g, A(Ink, brow), 1.7f, -8, -25, 0, -20, 8, -25);   // corners down
             for (int sd = -1; sd <= 1; sd += 2)
             {
-                float y = sd * 25.5f, p = 5, e = v[P.Eye] * (sd > 0 ? 1 - Clamp(v[P.Wink], 0, 1) : 1); bool happy = v[P.Happy] > .5f || (sd > 0 && v[P.Wink] > .5f);
+                bool up = sd * s.Brow > 0;
+                if (brow > .1f) { if (up) f.Stroke(g, A(Ink, brow), 2.6f, sd * 9, 25 + 5 * brow, sd * 24, 30 + 19 * brow, sd * 42, 23 + 5 * brow); else f.Stroke(g, A(Ink, brow), 2.6f, sd * 8, 19, sd * 24, 23, sd * 41, 22); }
+                float y = sd * 25.5f, p = 5, e = (up ? 1 + .15f * brow : 1 - .38f * brow) * v[P.Eye] * (sd > 0 ? 1 - Clamp(v[P.Wink], 0, 1) : 1); bool happy = v[P.Happy] > .5f || (sd > 0 && v[P.Wink] > .5f);
                 if (happy) { f.Stroke(g, skin.Closed, 2, y - 13, p - 4, y, p + 14, y + 13, p - 4); continue; }
                 if (e < .22f) { f.Stroke(g, skin.Closed, 2, y - 13, p + 1, y, p - 9, y + 13, p + 1); continue; }
                 e = Math.Min(e, 1.12f); float r = 16.5f;   // a gold ring around a big dark pupil
@@ -361,6 +372,7 @@ namespace CatCursor
                 float size = Clamp(v[P.Pupil], Pupils.Medium, Pupils.Max), k = 9.6f * size, room = Math.Min(1.9f, 14.1f - k), px = y + v[P.LookX] * room, pp = p - v[P.LookY] * room * e;
                 f.Disc(g, Ink, px, pp, k, k * e);
                 float shine = Clamp((size - Pupils.SparkleFrom) / (Pupils.Max - .02f - Pupils.SparkleFrom), 0, 1);   // sparkles belong to the very biggest pupils only
+                shine *= 1 - Math.Min(1, brow * 1.05f);   // no twinkle while he is judging
                 if (shine > 0) { f.Disc(g, A(Color.White, .97f * shine), px - 4.4f, pp + 5 * e, 3.9f, 3.9f * e); f.Disc(g, A(Color.White, .9f * shine), px + 4.6f, pp - 4.6f * e, 1.9f, 1.9f * e); }
             }
         }
@@ -394,18 +406,19 @@ namespace CatCursor
 
         public void Draw(Canvas c, Scene s, float cx, float cy, float scale)
         {
-            c.OX = cx; c.OY = cy; c.Scale = scale; DrawShadow(c, s);
+            c.OX = cx; c.OY = cy; c.Scale = scale * s.Zoom; DrawShadow(c, s); c.Scale = scale;
             foreach (Particle p in s.Particles) if (p.Kind == Fx.Ripple) DrawParticle(c.Gdi(p.X, p.Y, p.Size + 4, p.Size * .42f + 4), p, s.Style.Skin);
             float real = 1 / s.Style.Size, ballF = s.BallF - (s.Tip == "arrow" ? s.Back + (s.Kind == CursorKind.Wait ? 12 * real : 0) : 0);   // real: the pointer keeps its size however big he is
             PointF ball = Cam.Project(new V3(Cos(s.Yaw) * ballF, s.BallU + 7, Sin(s.Yaw) * ballF)); bool ballFront = Math.Sin(s.Yaw) > -.2;
             if (s.BallAlpha > .02f && !ballFront) DrawBall(c.Gdi(ball.X, ball.Y, 11, 11), s.Outline, ball.X, ball.Y, 7, s.BallRot, s.BallAlpha);
-            DrawCat(c, s);
+            bool held = s.Lens > 0 && s.Solid > .99f; if (held) DrawHandle(c, s, real);   // his paw closes over it
+            c.Scale = scale * s.Zoom; DrawCat(c, s); c.Scale = scale;
             if (s.BallAlpha > .02f && ballFront) DrawBall(c.Gdi(ball.X, ball.Y, 11, 11), s.Outline, ball.X, ball.Y, 7, s.BallRot, s.BallAlpha);
             foreach (Particle p in s.Particles) if (p.Kind != Fx.Ripple) DrawParticle(c.Gdi(p.X, p.Y, 15 * p.Size, 15 * p.Size), p, s.Style.Skin);
-            if (s.Solid < .99f) c.Fade(s.Solid);
-            bool full = s.Tip == "arrow"; float k = full ? real : 1; if (full && s.Kind == CursorKind.Hand) DrawHand(c, real); else if (full && s.Kind != CursorKind.Wait && !Glyph(s.Kind)) DrawArrow(c, real);
+            if (s.Solid < .99f) c.Fade(s.Solid); if (s.Lens > 0) { if (!held) DrawHandle(c, s, real); DrawLens(c, s, real * Math.Min(1.3f, s.Lens)); }
+            bool full = s.Tip == "arrow"; float k = full ? real : 1; if (full && s.Kind == CursorKind.Hand) DrawHand(c, real); else if (full && s.Kind != CursorKind.Wait && s.Kind != CursorKind.Custom && !Glyph(s.Kind)) DrawArrow(c, real);
             if (s.Kind != CursorKind.Arrow) { Graphics g = c.Gdi(5 * k, 5 * k, 25 * k, 25 * k); if (full) g.ScaleTransform(k, k); DrawHotspot(g, s); }
-            if (s.Tip == "dot" && !Glyph(s.Kind)) { c.Begin(); c.Ellipse(0, 0, 2.5f, 2.5f); c.Fill(Sticker); c.Begin(); c.Ellipse(0, 0, 1.4f, 1.4f); c.Fill(Ink); }
+            if (s.Tip == "dot" && s.Kind != CursorKind.Custom && !Glyph(s.Kind)) { c.Begin(); c.Ellipse(0, 0, 2.5f, 2.5f); c.Fill(Sticker); c.Begin(); c.Ellipse(0, 0, 1.4f, 1.4f); c.Fill(Ink); }
             if (s.VolAlpha > .02f) DrawVolume(c.Gdi(0, 70, 130, 70), s);
         }
         // The pointer itself: tip at 0,0 and the size Windows draws its own, dark with a light edge so it stands out on him and on any page.
@@ -427,7 +440,32 @@ namespace CatCursor
             HandShape(c, k, 2, .6f, 1.2f); c.Fill(Color.FromArgb(60, 25, 20, 20)); HandShape(c, k, 1.5f, 0, 0); c.Fill(Color.White); HandShape(c, k, 0, 0, 0); c.Fill(Ink);
             c.Begin(); for (int i = 0; i < 3; i++) { float x = 2.1f + i * 4; c.Capsule(x * k, (9.5f + i) * k, .4f * k, x * k, 14.2f * k, .4f * k); } c.Fill(Color.White);
         }
-        static bool Glyph(CursorKind k) { return k == CursorKind.IBeam || k == CursorKind.Cross || k == CursorKind.No || k == CursorKind.Pen || k == CursorKind.Up || (k >= CursorKind.SizeNS && k <= CursorKind.SizeAll); }
+        const float LensR = 13;
+        static void DrawHandle(Canvas c, Scene s, float k)
+        {
+            float x = s.Grip.X, y = s.Grip.Y, l = (float)Math.Sqrt(x * x + y * y) + .01f, on = Math.Min(1, s.Lens), a = (LensR + 1) * k * on, n = Math.Max(l, (LensR + 13) * k) * on; x /= l; y /= l;
+            c.Begin(); c.Capsule(x * a, y * a, 4.4f * k, x * n, y * n, 5.4f * k); c.Fill(Sticker); c.Begin(); c.Capsule(x * a, y * a, 2.8f * k, x * n, y * n, 3.8f * k); c.Fill(Ink);
+            float m = a + (n - a) * .3f; c.Begin(); c.Capsule(x * m, y * m, 1.9f * k, x * n, y * n, 2.5f * k); c.Fill(Deep);
+        }
+        static readonly Color Ice = Color.FromArgb(196, 238, 250), Sky = Color.FromArgb(104, 200, 236), Sea = Color.FromArgb(38, 142, 204), Navy = Color.FromArgb(18, 92, 158);
+        /// <summary>
+        /// The zoom pointer: a diamond under his glass, and the gleam on it is the plus or the minus. Its middle is the exact click point.
+        /// </summary>
+        static void DrawLens(Canvas c, Scene s, float k)
+        {
+            float cos = Cos(s.Turn), w = Math.Abs(cos), r = LensR * k; bool plus = cos > 0;   // turned over like a coin, so the glass gets narrow halfway
+            Action<Color, float, float, float, float> oval = (col, x, y, rx, ry) => { c.Begin(); c.Ellipse(x, y, rx, ry); c.Fill(col); };
+            oval(Color.FromArgb(60, 25, 20, 20), .6f * k, 1.4f * k, r * w + 3 * k, r + 3 * k); oval(Sticker, 0, 0, r * w + 3 * k, r + 3 * k); oval(Ink, 0, 0, r * w + 1.6f * k, r + 1.6f * k); if (w < .1f) return;
+            oval(Color.FromArgb(240, 248, 250), 0, 0, r * w, r); float g = k * (plus ? 1 : .86f) * Clamp(s.Zoom / (plus ? 1.12f : .76f), .82f, 1.12f);   // closer: a bigger stone
+            Action<Color, float[]> facet = (col, p) => { PointF[] v = new PointF[p.Length / 2]; for (int i = 0; i < v.Length; i++) v[i] = V(p[i * 2] * g * w, p[i * 2 + 1] * g); c.Begin(); c.Poly(v); c.Fill(col); };
+            facet(Navy, new float[] { -7.2f, -8.6f, 7.2f, -8.6f, 12.2f, -2.6f, 0, 11.6f, -12.2f, -2.6f }); facet(Sky, new float[] { -6.7f, -7.6f, 6.7f, -7.6f, 10.8f, -2.6f, -10.8f, -2.6f });
+            facet(Ice, new float[] { -6.7f, -7.6f, -2, -7.6f, -5.4f, -2.6f, -10.8f, -2.6f }); facet(Sea, new float[] { 2, -7.6f, 6.7f, -7.6f, 10.8f, -2.6f, 5.4f, -2.6f });
+            facet(Sky, new float[] { -10.8f, -2.2f, -5.4f, -2.2f, 0, 10.2f }); facet(Sea, new float[] { -5.4f, -2.2f, 5.4f, -2.2f, 0, 10.2f }); facet(Navy, new float[] { 5.4f, -2.2f, 10.8f, -2.2f, 0, 10.2f });
+            float b = 4.6f * k;
+            for (int i = 0; i < 2; i++) { float t = (i == 0 ? 2.5f : 1.4f) * k, tw = t * (.4f + .6f * w); c.Begin(); c.Capsule(-b * w, 0, t, b * w, 0, t); if (plus) c.Capsule(0, -b, tw, 0, b, tw); c.Fill(i == 0 ? Ink : Color.White); }
+            PointF[] a = new PointF[6]; for (int i = 0; i < 6; i++) { double d = (200 + i * 11) * Rad; a[i] = V(Cos(d) * (r - 1.9f * k) * w, Sin(d) * (r - 1.9f * k)); } c.Begin(); c.Stroke(a, 6, 1.7f * k); c.Fill(Color.FromArgb(230, 255, 255, 255));   // light on the glass
+        }
+        static bool Glyph(CursorKind k) { return k == CursorKind.IBeam || k == CursorKind.Cross || k == CursorKind.No || k == CursorKind.Pen || k == CursorKind.Up || k == CursorKind.ZoomIn || k == CursorKind.ZoomOut || (k >= CursorKind.SizeNS && k <= CursorKind.SizeAll); }
 
         // The marbled blue ball from the photo.
         static void DrawBall(Graphics g, Color edge, float x, float y, float r, float rot, float a)
@@ -451,7 +489,7 @@ namespace CatCursor
             GraphicsState st = g.Save(); g.TranslateTransform(p.X, p.Y);
             if (p.Kind == Fx.Ripple)
             {
-                float r = p.Size * (1 - (1 - t) * (1 - t));
+                float r = p.Size * (p.Rot != 0 ? (1 - t) * (1 - t) : 1 - (1 - t) * (1 - t));   // turned round, it closes in on the pointer
                 Ell(g, Color.FromArgb((int)(a * 26), 60, 50, 45), 0, 0, r, r * .42f);
                 using (Pen w = new Pen(A(Color.White, a * .75f), 1.6f)) g.DrawEllipse(w, -r, -r * .42f, r * 2, r * .84f);
                 using (Pen w = new Pen(A(Deep, a * .3f), .7f)) g.DrawEllipse(w, -r - 1, -r * .42f - 1, r * 2 + 2, r * .84f + 2);
@@ -465,6 +503,7 @@ namespace CatCursor
                 {
                     case Fx.Spark: { float l = 6 * (1 - t * .5f); gp.AddLine(0, 0, l, 0); using (Pen o = new Pen(A(Sticker, a), 4.6f)) using (Pen k = new Pen(A(Ink, a), 2.3f)) { o.StartCap = o.EndCap = k.StartCap = k.EndCap = LineCap.Round; g.DrawPath(o, gp); g.DrawPath(k, gp); } g.Restore(st); return; }
                     case Fx.Chevron: { gp.AddLines(new PointF[] { V(-5, 2.5f), V(0, -2.5f), V(5, 2.5f) }); using (Pen o = new Pen(A(Sticker, a), 5)) using (Pen k = new Pen(A(Ginger, a), 2.6f)) { o.LineJoin = k.LineJoin = LineJoin.Round; o.StartCap = o.EndCap = k.StartCap = k.EndCap = LineCap.Round; g.DrawPath(o, gp); g.DrawPath(k, gp); } g.Restore(st); return; }
+                    case Fx.Plus: case Fx.Minus: { gp.AddLine(-4, 0, 4, 0); if (p.Kind == Fx.Plus) { gp.StartFigure(); gp.AddLine(0, -4, 0, 4); } using (Pen o = new Pen(A(Sticker, a), 5.4f)) using (Pen k = new Pen(A(Ginger, a), 2.8f)) { o.StartCap = o.EndCap = k.StartCap = k.EndCap = LineCap.Round; g.DrawPath(o, gp); g.DrawPath(k, gp); } g.Restore(st); return; }
                     case Fx.Heart: gp.AddBezier(0, 6, -11, -1, -5.5f, -9, 0, -3.4f); gp.AddBezier(0, -3.4f, 5.5f, -9, 11, -1, 0, 6); fill = Color.FromArgb(236, 92, 96); break;
                     case Fx.Note: gp.AddEllipse(-5, 2, 6, 4.6f); gp.AddRectangle(new RectangleF(-.6f, -8, 1.6f, 12)); gp.AddBezier(1, -8, 2, -4, 6, -5, 5, -.5f); gp.AddBezier(5, -.5f, 5, -3, 2, -3, 1, -4); break;
                     case Fx.Zed: gp.AddPolygon(new PointF[] { V(-4, -4.5f), V(4, -4.5f), V(4, -2.4f), V(-.9f, 2.4f), V(4, 2.4f), V(4, 4.5f), V(-4, 4.5f), V(-4, 2.4f), V(.9f, -2.4f), V(-4, -2.4f) }); fill = Color.FromArgb(110, 130, 190); break;

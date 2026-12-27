@@ -62,6 +62,8 @@ namespace CatCursor
             over("text", "Over text", CursorKind.IBeam); over("link", "Over a link", CursorKind.Hand); over("working", "Working", CursorKind.AppStarting); over("busy", "Loading", CursorKind.Wait);
             over("help", "Help", CursorKind.Help); over("precise", "Precise", CursorKind.Cross); over("no", "Not allowed", CursorKind.No); over("move", "Move something", CursorKind.SizeAll);
             over("resize", "Resize", CursorKind.SizeNWSE); over("widen", "Widen", CursorKind.SizeWE);
+            Action<string, string, CursorKind> zoom = (id, name, k) => { Clip c = C(id, name, 1.8f, 36, 14, 0, s => { s.K = k; s.Run(1, 0, 0); s.E(Ev.LeftUp); }, (s, i) => { if (i == 8) s.E(Ev.LeftDown); if (i == 11) s.E(Ev.LeftUp); }); c.Real = true; l.Add(c); };
+            zoom("zoomin", "Zoom in", CursorKind.ZoomIn); zoom("zoomout", "Zoom out", CursorKind.ZoomOut);
             return l;
         }
         public static Clip Find(string id) { foreach (Clip c in All) if (c.Id == id) return c; return All[0]; }
@@ -80,6 +82,7 @@ namespace CatCursor
         /// <summary>Draws one frame with the cat's middle, not the pointer, in the centre.</summary>
         public static void Centred(Canvas g, Scene sc, float yaw, int w, int h, float scale, bool bones)
         {
+            if (sc.Kind == CursorKind.ZoomIn || sc.Kind == CursorKind.ZoomOut) { sc.Bones = bones; new CatRenderer().Draw(g, sc, w * .37f, h * .43f, scale * .95f); return; }   // he stands beside his glass
             bool real = sc.Tip == "arrow"; float mid = real ? 46 : 38, up = real ? 9 * scale : 0; if (real) scale *= .88f; sc.Bones = bones; new CatRenderer().Draw(g, sc, w / 2f + mid * scale * (float)Math.Cos(yaw), h * .665f - up + mid * scale * Cam.SinP * (float)Math.Sin(yaw), scale);
         }
         /// <summary>Frames of one clip in a grid, 6 per row. only >= 0 renders just that frame.</summary>

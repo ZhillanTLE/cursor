@@ -216,6 +216,11 @@ namespace CatCursor
         {
             IntPtr hw = Win.GetAncestor(Win.WindowFromPoint(p), 2); uint band; return hw != IntPtr.Zero && Win.GetWindowBand(hw, out band) && band > 1;
         }
+        /// <summary>Games mostly: a window over the whole screen, taskbar included, with a pointer of its own.</summary>
+        bool Fullscreen(Win.POINT p)
+        {
+            Win.RECT r; return Win.GetWindowRect(Win.GetAncestor(Win.WindowFromPoint(p), 2), out r) && r.L == area.L && r.T == area.T && r.R == area.R && r.B == area.B;
+        }
         void Timer(bool on) { if (on == fine) return; fine = on; if (on) Win.timeBeginPeriod(1); else Win.timeEndPeriod(1); }
 
         public void Run()
@@ -223,7 +228,7 @@ namespace CatCursor
             Win.POINT p; Win.GetCursorPos(out p); mouse.X = p.X; mouse.Y = p.Y; OnMonitor(p); BuildTray(); mouse.Start(); volume.Start(); Win.RegisterHotKey(Handle, 1, 0x4007, 0x43);   // Ctrl+Alt+Shift+C
             prefs = (s, e) => refresh = true; session = (s, e) => { if (e.Reason == SessionSwitchReason.SessionLock) locked = true; if (e.Reason == SessionSwitchReason.SessionUnlock) { locked = false; refresh = true; } }; display = (s, e) => { monitor = IntPtr.Zero; refresh = true; };
             SystemEvents.UserPreferenceChanged += prefs; SystemEvents.SessionSwitch += session; SystemEvents.DisplaySettingsChanged += display;
-            Stopwatch sw = Stopwatch.StartNew(); double last = 0, slow = -1, look = -1, frame = 0, nextMove = 0, lift = 0; int lx = p.X, ly = p.Y, clicked = 0; bool vol = false, blocked = false, above = false; CursorKind kind = CursorKind.Arrow;
+            Stopwatch sw = Stopwatch.StartNew(); double last = 0, slow = -1, look = -1, frame = 0, nextMove = 0, lift = 0; int lx = p.X, ly = p.Y, clicked = 0; bool vol = false, blocked = false, above = false, alone = false; CursorKind kind = CursorKind.Arrow;
             WaitHandle[] waits = { mouse.Signal, quit };
             while (!done)
             {
@@ -241,9 +246,10 @@ namespace CatCursor
                     if (now > updateAt && (brain.Settled || paused || now > updateAt + 1200)) { updateAt = now + 3600; if (File.Exists(App)) OpenApp("--update"); }
                     if (moved && Environment.TickCount - mouse.LastTick > 3000) { mouse.Rehook(); mouse.LastTick = Environment.TickCount; }
                 }
-                if (due || (moved && now - look > .012)) { look = now; above = !blocked && AboveUs(p); kind = blocked ? CursorKind.Hidden : cursors.Kind(); }
+                if (due || (moved && now - look > .012)) { look = now; above = !blocked && AboveUs(p); CursorKind k = blocked ? CursorKind.Hidden : cursors.Kind(); if (k != kind) { kind = k; due = true; } alone = kind == CursorKind.Custom && Fullscreen(p); }
                 SystemCursors.Look want = paused || blocked ? SystemCursors.Look.Native : above ? SystemCursors.Look.Cat : SystemCursors.Look.Hidden; cursors.Set(want, refresh); refresh = false;
-                bool show = want == SystemCursors.Look.Hidden && kind != CursorKind.Hidden && kind != CursorKind.Custom;
+                bool show = want == SystemCursors.Look.Hidden && kind != CursorKind.Hidden && !alone;   // beside an app's own pointer he only keeps it company
+                if (!cursors.Cover(show && (kind == CursorKind.ZoomIn || kind == CursorKind.ZoomOut))) show = false;   // the app keeps its own magnifying glass
 
                 InputEvent e; while (mouse.Events.TryDequeue(out e)) { brain.OnEvent(e.Kind, e.Value, e.Flag); frame = Math.Min(frame, now); due = true; clicked = 20; }
                 if (due)

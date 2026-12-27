@@ -5,7 +5,7 @@ using System.Drawing;
 
 namespace CatCursor
 {
-    enum CursorKind { Arrow, IBeam, Wait, AppStarting, Cross, Hand, No, Help, SizeNS, SizeWE, SizeNWSE, SizeNESW, SizeAll, Pen, Up, Pin, Person, Custom, Hidden }
+    enum CursorKind { Arrow, IBeam, Wait, AppStarting, Cross, Hand, No, Help, SizeNS, SizeWE, SizeNWSE, SizeNESW, SizeAll, Pen, Up, Pin, Person, ZoomIn, ZoomOut, Custom, Hidden }
     enum Ev { LeftDown, LeftUp, RightDown, RightUp, MiddleDown, MiddleUp, Scroll, Volume }
 
     /// <summary>What he does while the mouse is left alone. Slow and small on purpose: he sits where you are reading.</summary>
@@ -20,6 +20,8 @@ namespace CatCursor
         public Idle Only = Idle.None;
         /// <summary>True while Windows shows a spinner, which needs a steady frame rate to turn smoothly.</summary>
         public bool Waiting { get { return Scene.Kind == CursorKind.Wait || Scene.Kind == CursorKind.AppStarting; } }
+        /// <summary>True over something that zooms, and for a moment after Ctrl and scroll.</summary>
+        bool Zooming { get { return Scene.Kind == CursorKind.ZoomIn || Scene.Kind == CursorKind.ZoomOut; } }
         public Idle Showing { get { return show; } }
         /// <summary>True once he has settled in a pose where only his breath and tail tip move, so a few frames a second will do.</summary>
         public bool Settled { get { return now - showFrom > 1.5f && (show == Idle.Nap || show == Idle.Loaf || show == Idle.Sploot); } }
@@ -41,6 +43,8 @@ namespace CatCursor
         static float Cos(double a) { return (float)Math.Cos(a); }
         static float Wrap(float a) { while (a > Math.PI) a -= (float)(2 * Math.PI); while (a < -Math.PI) a += (float)(2 * Math.PI); return a; }
         float Rnd(float a, float b) { return a + (float)rng.NextDouble() * (b - a); }
+
+        static void Spring(ref float x, ref float v, float to, float w, float z, float dt) { for (int i = 0; i < 3; i++) { v += (w * w * (to - x) - 2 * z * w * v) * dt / 3; x += v * dt / 3; } }
 
         void Emit(Fx k, float x, float y, float vx0, float vy0, float rot, float size, float life)
         {
@@ -92,7 +96,7 @@ namespace CatCursor
             switch (e)
             {
                 case Ev.LeftDown:
-                    left = true; tLeft = now; leftX = px; leftY = py; Emit(Fx.Ripple, 0, 0, 0, 0, 0, 30, .5f);
+                    left = true; tLeft = now; leftX = px; leftY = py; if (Zooming) { Zoom(Scene.Kind == CursorKind.ZoomIn); break; } Emit(Fx.Ripple, 0, 0, 0, 0, 0, 30, .5f);
                     for (int i = 0; i < 6; i++)
                     {   // sparks fan out on the side away from his body, as in the reference
                         double a = yaw + (i - 2.5) * .5; float c = Cos(a), s = Sin(a) * Cam.SinP;
@@ -106,18 +110,64 @@ namespace CatCursor
                     tMiddle = now; PointF m = Scene.Screen(-44, 22, 0);
                     for (int i = 0; i < 9; i++) Emit(Fx.Puff, m.X + Rnd(-18, 18), m.Y + Rnd(-14, 14), Rnd(-55, 55), Rnd(-55, 10), Rnd(0, 360), Rnd(.7f, 1.1f), Rnd(.5f, .9f));
                     break;
-                case Ev.Scroll: scrollDir = value > 0 ? 1 : -1; scrollSpin = Clamp(scrollSpin + value * 420, -1500, 1500); tScroll = now; break;
+                case Ev.Scroll: if (flag) { zoomIn = value > 0; zoomTill = now + .8f; Zoom(zoomIn); break; } scrollDir = value > 0 ? 1 : -1; scrollSpin = Clamp(scrollSpin + value * 420, -1500, 1500); tScroll = now; break;
                 case Ev.Volume:
                     if (Math.Abs(value - Scene.VolLevel) > .001f) volDir = value > Scene.VolLevel ? 1 : -1;
                     Scene.VolLevel = value; Scene.VolMuted = flag; tVol = now; break;
             }
         }
 
+        /// <summary>One step closer or further away: he pops along with it, and little signs fly out of his glass or are sucked into it.</summary>
+        void Zoom(bool closer)
+        {
+            growV = closer ? 4.2f : -4; bigV = closer ? 5 : 1.5f; Emit(Fx.Ripple, 0, 0, 0, 0, closer ? 0 : 180, 36, .5f);
+            for (int i = 0; i < 5; i++) { float a = yaw + (i - 2) * .62f, c = Cos(a), s = Sin(a) * .8f, r = closer ? 18 : 47, v = closer ? 62 : -66; Emit(closer ? Fx.Plus : Fx.Minus, c * r, s * r, c * v, s * v, 0, i % 2 == 0 ? 1 : .75f, .45f); }
+        }
+        float zoomTill = -9, lensV, sideV, side, growV, bigV, held; bool zoomIn;
+        /// <summary>His magnifying glass, and how big he looks through it: closer for zoom in, a kitten at the wrong end of it for zoom out.</summary>
+        void Lens(float dt, bool peer)
+        {
+            Scene s = Scene; bool on = Zooming, into = s.Kind == CursorKind.ZoomIn; if (on && s.Lens < .05f) { side = into ? 0 : 1; sideV = 0; s.Lens = .45f; }   // never a moment without a pointer
+            Spring(ref s.Lens, ref lensV, on ? 1 : 0, on ? 17 : 24, on ? .5f : 1, dt); if (!on && s.Lens < .03f) s.Lens = lensV = 0;
+            if (on) Spring(ref side, ref sideV, into ? 0 : 1, 13, .62f, dt); s.Turn = side * (float)Math.PI;
+            Spring(ref s.Zoom, ref growV, !peer ? 1 : into ? 1.12f : .76f, 13, .42f, dt); Spring(ref s.Big, ref bigV, !peer ? 1 : into ? 1.24f : 1.16f, 13, .42f, dt); s.Zoom = Clamp(s.Zoom, .5f, 1.27f); s.Big = Clamp(s.Big, .8f, 1.5f);
+            held += ((peer ? 1 : 0) - held) * (1 - (float)Math.Exp(-dt * 14)); PointF a = s.Screen(s.Pose[P.FR], s.Pose[P.FR + 1], s.Pose[P.FR + 2]), b = s.Screen(s.Pose[P.FL], s.Pose[P.FL + 1], s.Pose[P.FL + 2]);
+            inLeft += ((Holder == P.FL ? 1 : 0) - inLeft) * (1 - (float)Math.Exp(-dt * 16)); PointF p = new PointF(a.X + (b.X - a.X) * inLeft, a.Y + (b.Y - a.Y) * inLeft);   // passed from paw to paw
+            float real = 1 / s.Style.Size, rest = 19 * real; s.Grip = new PointF(rest + (p.X - rest) * held, rest + (p.Y - rest) * held); // put down, it lies there like any other pointer
+        }
+        /// <summary>On the move he trots along behind his glass.</summary>
+        void Peer(bool into, bool tap)
+        {
+            Set(P.ChF, -23, P.ChU, 20, P.RuF, -56, P.RuU, 28, P.HdF, -10, P.HdU, 29, P.HdPitch, -8, P.HdRoll, 9, P.EarL, -8, P.EarR, -8, P.Eye, 1.1f, P.Pupil, Pupils.Big, P.TailE, 44, P.TailEc, 34, P.TailW, 30, P.FR, 3, P.FR + 1, 12, P.FR + 2, 4, P.LookX, 0, P.LookY, .5f);
+            if (tap) { tgt[P.ChU] -= 5; tgt[P.HdU] -= 6; tgt[P.FR + 1] -= 4; }
+        }
+        /// <summary>The paw round the handle. Standing up, it is the far one, reaching across his chest.</summary>
+        int Holder { get { return appraise && hand > 0 ? P.FL : P.FR; } }
+        float inLeft;
+        bool appraise; float hand = 1, aside, low;   // hand: 1 has the glass on his right, -1 on his left
+        /// <summary>
+        /// Once it stops he stands up like a jeweller: glass held out beside his face, one eyebrow up, not impressed at all. The glass stays
+        /// on the pointer, so everything is worked out from there: he stands next to it, his eyes level with it, his paw round the handle.
+        /// </summary>
+        void Appraise(bool into, bool tap, float gapR, float gapB)
+        {
+            Scene s = Scene; float real = 1 / s.Style.Size, z = Math.Max(.5f, s.Zoom), sn = Sin(yaw), cs = Cos(yaw); hand = gapR < 95 ? -1 : 1;
+            Set(P.ChF, -25, P.ChU, 33, P.RuF, -29, P.RuU, 17, P.RuR, 16, P.Arch, 0, P.HdF, -21, P.HdU, 53, P.HdYaw, hand * 13, P.HdPitch, 10, P.HdRoll, hand * -9, P.EarL, hand > 0 ? 16 : -6, P.EarR, hand > 0 ? -6 : 16,
+                P.Eye, into ? 1 : .85f, P.Pupil, Pupils.Max, P.LookX, hand, P.LookY, .1f, P.TailE, 4, P.TailEc, 40, P.TailY, hand * 62, P.TailYc, 30, P.TailL, 46, P.TailW, 14);
+            Paws(-14, 20, 9, -14, 20, -9, -17, PawU, 10, -17, PawU, -10);
+            aside = hand * (18 * real + 9 + 19 * z * s.Big) / z; low = (2 + .788f * 53) / Cam.SinP + 21; low = Math.Min(low, Math.Max(0, (gapB - 8) / z / Cam.SinP + 17));
+            int p = Holder; if (sn > .45f)
+            {
+                float f = -8, x = 3 * hand * real / z, y = 27 * real / z, side = (f * cs + aside - x) / sn; tgt[p] = f; tgt[p + 2] = Clamp(side, -40, 40); tgt[p + 1] = Clamp(((f * sn + side * cs + low) * Cam.SinP - y) / Cam.CosP, 8, 60);
+            }
+            if (tap) { tgt[P.HdF] += 5; tgt[P.HdRoll] -= hand * 6; }
+        }
+
         /// <param name="x">Pointer position in cat units.</param>
         /// <param name="gapL">Room between the pointer and each edge of the screen, in cat units.</param>
         public void Update(float dt, float x, float y, float gapL, float gapT, float gapR, float gapB, CursorKind kind)
         {
-            dt = Clamp(dt, .0005f, .1f); now += dt; Scene.Time = now; Scene.Kind = kind;
+            dt = Clamp(dt, .0005f, .1f); now += dt; Scene.Time = now; if (now < zoomTill) kind = zoomIn ? CursorKind.ZoomIn : CursorKind.ZoomOut; Scene.Kind = kind;
             if (first) { px = x; py = y; if (LockYaw != null) yaw = yawWant = LockYaw.Value; }
             float dx = x - px, dz = (y - py) / Cam.SinP; px = x; py = y;     // movement across the floor
             float f = 1 - (float)Math.Exp(-dt * 16); vx += (dx / dt - vx) * f; vy += (dz / dt - vy) * f; speed = (float)Math.Sqrt(vx * vx + vy * vy);
@@ -126,7 +176,7 @@ namespace CatCursor
             move += (Clamp((speed - 35) / 260, 0, 1) - move) * (1 - (float)Math.Exp(-dt * 12));
             if (left && !dragging && Math.Abs(x - leftX) + Math.Abs(y - leftY) > 7) dragging = true;
             reach = !dragging && (now - tRight < .13f || (right && now - tRight < 3 && move < .2f));
-            float idle = now - lastInput; bool waiting = Waiting; if (waiting) idle = Math.Min(idle, 1);
+            float idle = now - lastInput; if (Zooming) idle = Math.Max(0, idle - 4); bool waiting = Waiting; if (waiting) idle = Math.Min(idle, 1);
             if (waiting || idle < Rest) show = Idle.None; else if (show == Idle.None || now > showTill) Next(idle);
             float shown = now - showFrom; asleep = show == Idle.Nap && shown > .7f;
             float turn = Heading(dt, dx, dz, idle, gapL, gapT, gapR, gapB);
@@ -134,13 +184,16 @@ namespace CatCursor
             // ---- pick a target pose ----
             float w = 17, z = .72f; bool ball = false; float ballF = 11, ballU = 0; bool atViewer = false;
             Stand(); bool tap = left || now - tLeft < .13f, press = tap || reach, volOn = now - tVol < 1.7f;
+            peer = Zooming && !dragging && !reach && !volOn && show == Idle.None; if (peer) press = false; appraise = peer && move < (appraise ? .3f : .12f);
             if (dragging) { Drag(); w = 22; }
+            else if (appraise) { Appraise(kind == CursorKind.ZoomIn, tap, gapR, gapB); w = tap ? 30 : 14; z = .62f; }
+            else if (peer) { Peer(kind == CursorKind.ZoomIn, tap); w = tap ? 34 : 15; z = .6f; }
             else if (press) { Press(tap, reach); w = 48; z = .8f; }
             else if (show != Idle.None && !volOn) { ball = IdleShow(shown, ref ballF, ref ballU); w = shown > 1 && (show == Idle.Wash || show == Idle.Ball) ? 14 : 7; z = 1; }   // eases into everything
-            if (!dragging && !press && now - tLeftUp < .16f) { tgt[P.FR] = -6; tgt[P.FR + 1] = 17; tgt[P.HdU] += 3; w = 34; }
-            if (!dragging && !press && now - tRightUp < .16f) { tgt[P.FL] = -6; tgt[P.FL + 1] = 17; tgt[P.HdU] += 3; w = 34; }
-            if (idle > .8f && show != Idle.Nap && show != Idle.Ball && show != Idle.Watch && show != Idle.Sploot && move < .2f) atViewer = true;
-            if (now - tScroll < .55f && !dragging && !press)
+            if (!dragging && !press && !peer && now - tLeftUp < .16f) { tgt[P.FR] = -6; tgt[P.FR + 1] = 17; tgt[P.HdU] += 3; w = 34; }
+            if (!dragging && !press && !peer && now - tRightUp < .16f) { tgt[P.FL] = -6; tgt[P.FL + 1] = 17; tgt[P.HdU] += 3; w = 34; }
+            if (idle > .8f && !peer && show != Idle.Nap && show != Idle.Ball && show != Idle.Watch && show != Idle.Sploot && move < .2f) atViewer = true;
+            if (now - tScroll < .55f && !dragging && !press && !peer)
             {   // scroll: paddle the ball
                 ball = true; w = 30; float k = Sin(now * 24) * 4, c = Cos(now * 24) * 3;
                 Set(P.FR, 3 + k, P.FR + 1, 14 + c, P.FR + 2, 4, P.FL, 3 - k, P.FL + 1, 14 - c, P.FL + 2, -4, P.ChU, 24, P.HdU, tgt[P.HdU] - 5, P.HdPitch, scrollDir > 0 ? 24 : -20, P.LookY, -scrollDir, P.Pupil, Pupils.Big, P.EarL, -6, P.EarR, -6);
@@ -159,13 +212,14 @@ namespace CatCursor
                 tgt[P.HdYaw] = Clamp(tgt[P.HdYaw] + lead * 57.3f, -82, 82); if (atViewer) tgt[P.HdPitch] = Math.Max(tgt[P.HdPitch], 8);
             }
             // no headroom at the top of the screen: duck, and tuck in underneath the pointer
-            float duck = Clamp((60 - gapT) / 45, 0, 1); if (press || dragging) duck *= .85f;
+            float duck = appraise ? 0 : Clamp((60 - gapT) / 45, 0, 1); if (press || dragging) duck *= .85f;
             if (duck > 0)
             {
                 tgt[P.HdU] = Math.Min(tgt[P.HdU], 40.5f - 14.5f * duck); tgt[P.ChU] = Math.Min(tgt[P.ChU], 27.5f - 8.5f * duck); tgt[P.RuU] = Math.Min(tgt[P.RuU], 27.5f - 6.5f * duck); tgt[P.HdPitch] += 10 * duck;
                 tgt[P.TailE] = Math.Min(tgt[P.TailE], 48 - 40 * duck); tgt[P.TailEc] = Math.Min(tgt[P.TailEc], 42 - 30 * duck);
             }
-            Scene.Down += (duck * 74 - Scene.Down) * (1 - (float)Math.Exp(-dt * 16));
+            Scene.Down += ((appraise ? low : duck * 74) - Scene.Down) * (1 - (float)Math.Exp(-dt * 16)); Scene.Aside += ((appraise ? aside : 0) - Scene.Aside) * (1 - (float)Math.Exp(-dt * 16));
+            Scene.Brow += ((appraise ? hand : 0) - Scene.Brow) * (1 - (float)Math.Exp(-dt * (appraise ? 7 : 16)));   // the eyebrow comes last
             Blink(idle);
 
             if (first) { Array.Copy(tgt, cur, P.N); first = false; }
@@ -175,7 +229,7 @@ namespace CatCursor
                     float ww = i == P.Eye || i == P.Wink ? 48 : w, zz = i == P.Eye || i == P.Fluff || i == P.Pupil ? 1 : z, h = dt / 3; if (dt > .04f) ww = Math.Min(ww, 24);
                     vel[i] += (ww * ww * (tgt[i] - cur[i]) - 2 * zz * ww * vel[i]) * h; cur[i] += vel[i] * h;
                 }
-            bool still = press || show != Idle.None || ball; Compose(dt, press, step, still); Effects(dt, ball, ballF, ballU, idle);
+            bool still = press || show != Idle.None || ball || appraise; Compose(dt, press, step, still); Lens(dt, peer); Effects(dt, ball, ballF, ballU, idle);
         }
 
         /// <summary>Turns towards where the pointer travels; the body always swings round behind it.</summary>
@@ -183,6 +237,7 @@ namespace CatCursor
         {
             float k = (float)Math.Exp(-dt * 5); accX = accX * k + dx; accZ = accZ * k + dz;
             if (LockYaw != null) yawWant = LockYaw.Value;
+            else if (appraise) yawWant = 1.57f;
             else
             {
                 if (accX * accX + accZ * accZ > 13 * 13 && !((left || reach) && !dragging)) yawWant = (float)Math.Atan2(accZ, accX);
@@ -335,9 +390,11 @@ namespace CatCursor
             {   // stay a step behind the arrow, and one more where he comes from the side its tail points to; pounce up to it, not over it
                 float side = Math.Max(0, -Cos(yaw) * .5f - Sin(yaw) * .85f); back = (press ? 12 : 22) + side * 18 / Scene.Style.Size;
             }
+            if (Zooming) back = ((Scene.Kind == CursorKind.ZoomIn ? 15 : 10) + 20 / Scene.Style.Size) / Scene.Zoom;   // just behind his glass, whatever size he is
+            if (appraise) back = 0;
             Scene.Back += (back - Scene.Back) * (1 - (float)Math.Exp(-dt * 18));
         }
-        float sway;
+        float sway; bool peer;   // peer: he is looking through his magnifying glass
         static float Run(float speed) { return Clamp((speed - 750) / 700, 0, 1); }
         /// <summary>Ground covered by one full cycle of four steps.</summary>
         static float Reach(float speed) { return 27 + 15 * Run(speed); }
@@ -359,7 +416,7 @@ namespace CatCursor
             float air = .25f + .2f * run, a = Reach(speed) * (1 - air) / 2 * stride;
             for (int i = 0; i < 4; i++)
             {
-                if (dragging && i % 2 == 1) continue;   // front paws are holding on
+                if ((dragging && i % 2 == 1) || (peer && Order[i] == Holder)) continue;   // front paws are holding on
                 float lag = i * .25f + run * (i == 1 ? .2f : i == 2 ? -.4f : i == 3 ? -.15f : 0), u = phase - lag; u -= (float)Math.Floor(u); int p = Order[i];
                 if (u < air) { u /= air; o[p] += a * (2 * u * u * (3 - 2 * u) - 1); o[p + 1] += Sin(u * Math.PI) * (8 + 3 * run) * Scene.Style.Bounce * Math.Min(1, stride * 1.2f); }
                 else o[p] += a * (1 - 2 * (u - air) / (1 - air));

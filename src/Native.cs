@@ -24,6 +24,10 @@ namespace CatCursor
         public delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
 
         [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+        [DllImport("Magnification.dll")] public static extern bool MagInitialize();
+        [DllImport("Magnification.dll")] public static extern bool MagUninitialize();
+        [DllImport("Magnification.dll")] public static extern bool MagShowSystemCursor(bool show);
         [DllImport("user32.dll")] public static extern bool GetCursorInfo(ref CURSORINFO ci);
         [DllImport("user32.dll")] public static extern IntPtr LoadCursor(IntPtr h, IntPtr id);
         [DllImport("user32.dll", SetLastError = true)] public static extern bool SetSystemCursor(IntPtr h, uint id);
@@ -37,6 +41,8 @@ namespace CatCursor
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
         [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+        [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] public static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr icon, int w, int h, uint step, IntPtr brush, uint flags);
         [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
         [DllImport("user32.dll")] public static extern bool GetWindowBand(IntPtr h, out uint band);
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(POINT p, uint f);
@@ -58,6 +64,7 @@ namespace CatCursor
         [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr o);
         [DllImport("gdi32.dll")] public static extern IntPtr CreateDIBSection(IntPtr dc, ref BITMAPINFO bi, uint use, out IntPtr bits, IntPtr sec, uint off);
         [DllImport("gdi32.dll")] public static extern IntPtr CreateBitmap(int w, int h, uint planes, uint bpp, byte[] bits);
+        [DllImport("gdi32.dll")] public static extern int GetBitmapBits(IntPtr h, int n, byte[] to);
         [DllImport("gdi32.dll")] public static extern bool GdiFlush();
         [DllImport("winmm.dll")] public static extern int timeBeginPeriod(int ms);
         [DllImport("winmm.dll")] public static extern int timeEndPeriod(int ms);
@@ -105,12 +112,58 @@ namespace CatCursor
             if (!Win.GetCursorInfo(ref ci)) return CursorKind.Hidden;
             if (ci.Flags != 1 || ci.Cursor == IntPtr.Zero) return CursorKind.Hidden;   // typing, video, games, touch
             CursorKind k; if (known.TryGetValue(ci.Cursor, out k)) return k;
+            // Zoom pointers are no part of Windows: every browser brings its own, so they are recognised by their picture.
             // An app may hold a private copy of a cursor taken while ours was blank: treat that as the plain arrow.
             k = CursorKind.Custom; Win.ICONINFO ii;
-            if (Win.GetIconInfo(ci.Cursor, out ii)) { if (ii.HotX == MarkX && ii.HotY == MarkY && ii.Color == IntPtr.Zero) k = CursorKind.Arrow; if (ii.Mask != IntPtr.Zero) Win.DeleteObject(ii.Mask); if (ii.Color != IntPtr.Zero) Win.DeleteObject(ii.Color); }
+            if (Win.GetIconInfo(ci.Cursor, out ii)) { if (ii.HotX == MarkX && ii.HotY == MarkY && ii.Color == IntPtr.Zero) k = CursorKind.Arrow; else if (ii.Color == IntPtr.Zero && ii.Mask != IntPtr.Zero) k = Magnifier(ii); if (ii.Mask != IntPtr.Zero) Win.DeleteObject(ii.Mask); if (ii.Color != IntPtr.Zero) Win.DeleteObject(ii.Color); }
+            if (k == CursorKind.Custom && Invisible(ci.Cursor)) k = CursorKind.Hidden;
             if (known.Count > 400) Refresh(); known[ci.Cursor] = k; return k;
         }
-        public void Dispose() { Restore(); if (blank != IntPtr.Zero) Win.DestroyIcon(blank); blank = IntPtr.Zero; for (int i = 0; i < 2; i++) { if (still[i] != IntPtr.Zero) Win.DestroyIcon(still[i]); still[i] = IntPtr.Zero; } }
+        // The magnifying glass of Chrome, Edge, Firefox and everything built on them (one picture, 32 x 32, lens in the top left corner), a bit per pixel.
+        static readonly ushort[] Glass = { 0x0F00, 0x3FC0, 0x7FE0, 0x7FE0, 0xFFF0, 0xFFF0, 0xFFF0, 0xFFF0, 0x7FE0, 0x7FE0, 0x3FF0, 0x0F38, 0x001C, 0x000E, 0x0007, 0x0002 };
+        /// <summary>Tells a black and white zoom pointer from any other, at whatever size Windows has scaled it to.</summary>
+        static CursorKind Magnifier(Win.ICONINFO ii)
+        {
+            using (Bitmap b = Image.FromHbitmap(ii.Mask))   // two pictures on top of each other: what is see-through, then black or white
+            {
+                int n = b.Width, off = 0; if (b.Height != n * 2 || n < 24 || Math.Abs(ii.HotX * 32f / n - 6) > 1 || Math.Abs(ii.HotY * 32f / n - 6) > 1) return CursorKind.Custom;
+                Func<int, int, int, bool> lit = (x, y, half) => b.GetPixel((2 * x + 1) * n / 64, (2 * y + 1) * n / 64 + half * n).R > 127;
+                for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) if (lit(x, y, 0) == (x < 16 && y < 16 && (Glass[y] >> (15 - x) & 1) == 1) && ++off > 14) return CursorKind.Custom;
+                if (lit(6, 6, 1) || !lit(3, 3, 1)) return CursorKind.Custom; return lit(6, 4, 1) ? CursorKind.ZoomOut : CursorKind.ZoomIn;   // only the plus has an upright
+            }
+        }
+
+        /// <summary>Some apps hide the pointer by showing an empty one.</summary>
+        static bool Invisible(IntPtr cursor)
+        {
+            Win.ICONINFO ii; if (!Win.GetIconInfo(cursor, out ii)) return false; bool nothing = false;
+            if (ii.Color != IntPtr.Zero) { byte[] c = new byte[256 * 256 * 4]; int n = Win.GetBitmapBits(ii.Color, c.Length, c); nothing = n > 0 && Array.TrueForAll(c, v => v == 0); Win.DeleteObject(ii.Color); }   // not one pixel with colour or opacity
+            if (ii.Mask != IntPtr.Zero) Win.DeleteObject(ii.Mask); if (nothing) return true;
+            const int S = 128, Grey = unchecked((int)0xFF808080);   // on mid grey anything shows, inverted pixels too
+            using (Bitmap b = new Bitmap(S, S, PixelFormat.Format32bppRgb))
+            {
+                using (Graphics g = Graphics.FromImage(b)) { g.Clear(Color.FromArgb(Grey)); IntPtr dc = g.GetHdc(); bool ok = Win.DrawIconEx(dc, 0, 0, cursor, 0, 0, 0, IntPtr.Zero, 3); g.ReleaseHdc(dc); if (!ok) return false; }
+                int[] px = new int[S * S]; BitmapData d = b.LockBits(new Rectangle(0, 0, S, S), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb); Marshal.Copy(d.Scan0, px, 0, px.Length); b.UnlockBits(d);
+                foreach (int p in px) if ((p & 0xFFFFFF) != (Grey & 0xFFFFFF)) return false; return true;
+            }
+        }
+
+        bool covered, ready;
+        /// <summary>
+        /// Hides a pointer that belongs to an app, which swapping the Windows ones cannot do, while he draws it himself. Windows still tells us
+        /// what it is, and brings it back by itself should this program die. Always called from one thread. False if it can't be done here.
+        /// </summary>
+        public bool Cover(bool on)
+        {
+            if (on == covered) return true;
+            try
+            {
+                if (!ready && !(ready = Win.MagInitialize())) return false; if (on) return covered = Win.MagShowSystemCursor(false);
+                Win.MagShowSystemCursor(true); Win.MagShowSystemCursor(false); Win.MagShowSystemCursor(true); covered = false; return true;   // shown just once, it may stay away until the mouse moves
+            }
+            catch (DllNotFoundException) { return false; } catch (EntryPointNotFoundException) { return false; }
+        }
+        public void Dispose() { Cover(false); if (ready) Win.MagUninitialize(); ready = false; Restore(); if (blank != IntPtr.Zero) Win.DestroyIcon(blank); blank = IntPtr.Zero; for (int i = 0; i < 2; i++) { if (still[i] != IntPtr.Zero) Win.DestroyIcon(still[i]); still[i] = IntPtr.Zero; } }
     }
 
     struct InputEvent { public Ev Kind; public float Value; public bool Flag; }
@@ -128,7 +181,7 @@ namespace CatCursor
             proc = Hook; thread = Win.GetCurrentThreadId(); hook = Win.SetWindowsHookEx(14, proc, Win.GetModuleHandle(null), 0); Win.MSG m;
             while (Win.GetMessage(out m, IntPtr.Zero, 0, 0) > 0) if (m.M == 0x8001) { Win.UnhookWindowsHookEx(hook); hook = Win.SetWindowsHookEx(14, proc, Win.GetModuleHandle(null), 0); }
         }
-        void Push(Ev e, float v) { InputEvent i; i.Kind = e; i.Value = v; i.Flag = false; Events.Enqueue(i); }
+        void Push(Ev e, float v, bool ctrl = false) { InputEvent i; i.Kind = e; i.Value = v; i.Flag = ctrl; Events.Enqueue(i); }
         IntPtr Hook(int code, IntPtr w, IntPtr l)
         {
             if (code >= 0)
@@ -140,7 +193,7 @@ namespace CatCursor
                     case 0x201: Push(Ev.LeftDown, 0); break; case 0x202: Push(Ev.LeftUp, 0); break;
                     case 0x204: Push(Ev.RightDown, 0); break; case 0x205: Push(Ev.RightUp, 0); break;
                     case 0x207: Push(Ev.MiddleDown, 0); break; case 0x208: Push(Ev.MiddleUp, 0); break;
-                    case 0x20A: Push(Ev.Scroll, Math.Max(-3, Math.Min(3, (short)(d.Data >> 16) / 120f))); break;
+                    case 0x20A: Push(Ev.Scroll, Math.Max(-3, Math.Min(3, (short)(d.Data >> 16) / 120f)), Win.GetAsyncKeyState(0x11) < 0); break;
                 }
                 Signal.Set();
             }
