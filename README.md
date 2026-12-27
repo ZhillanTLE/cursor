@@ -21,6 +21,8 @@ The arrow is the exact click point, the size of a normal pointer whatever his si
 | Middle click | Somersault |
 | Drag | Clamps on and stretches |
 | Scroll | Paddles his blue ball up or down |
+| Zoom in (the + pointer, or `Ctrl` and scroll up) | Stands up like a jeweller: magnifying glass on the spot, a diamond in it with the plus gleaming on top, one eyebrow raised. Every click brings him closer |
+| Zoom out (the − pointer, or `Ctrl` and scroll down) | The glass flips over, the diamond shrinks, and so does he: a kitten, just as unimpressed. Every click makes him smaller |
 | Volume | Sings when it goes up, shrinks when it goes down, folds his ears on mute |
 | Nothing | After 1.5 s he picks something quiet at random: naps, loafs, sploots, kneads, looks around, washes or purrs. A new one follows every 5 to 25 s, now and then a yawn or a slow roll of the ball. After a minute and a half he mostly sleeps |
 
@@ -56,4 +58,5 @@ Needs Node, Rust and the Visual Studio C++ build tools. The cat himself only nee
 - While an administrator window is in front, Windows hides clicks and scrolling from him, so he only follows the pointer.
 - Over the Start menu and search he becomes a still picture, because Windows draws those above every overlay.
 - On the lock screen and UAC prompts you get the normal cursor.
-- Apps with their own custom cursor show that instead. He hides when an app hides the pointer (games, video).
+- Zoom pointers are recognised by their picture, which Chrome, Edge, Firefox and every app built on them share. Programs with a different one, such as photo editors, keep theirs.
+- Apps with a pointer of their own (Figma, the grabbing hand in browsers) keep it, and he stays beside it with every reaction. In a full-screen window with its own pointer, and when an app hides the pointer (games, video), he hides too.
