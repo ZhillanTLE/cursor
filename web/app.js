@@ -84,9 +84,9 @@ const groups={
   Try:[['walk','Move'],['left','Left click'],['right','Right click'],['middle','Middle click'],['drag','Drag'],['scrollup','Scroll'],['sleep','Keep still']],
   Mouse:[['walk','Walk'],['run','Run'],['left','Left click'],['right','Right click'],['middle','Middle click'],['drag','Drag'],['scrollup','Scroll up'],['scrolldown','Scroll down']],
   Idle:[['sleep','Nap'],['loaf','Loaf'],['sploot','Sploot'],['knead','Knead'],['watch','Watch'],['groom','Wash'],['sit','Purr'],['ball','Ball'],['yawn','Yawn'],['wake','Wake up']],
-  Pointers:[['text','Text','text'],['link','Link','pointer'],['working','Working','progress'],['busy','Loading','wait'],['help','Help','help'],['precise','Precise','crosshair'],['no','Blocked','not-allowed'],['move','Move','move'],['resize','Resize','nwse-resize'],['widen','Widen','ew-resize']],
+  Pointers:[['text','Text','text'],['link','Link','pointer'],['working','Working','progress'],['busy','Loading','wait'],['help','Help','help'],['precise','Precise','crosshair'],['no','Blocked','not-allowed'],['move','Move','move'],['resize','Resize','nwse-resize'],['widen','Widen','ew-resize'],['zoomin','Zoom in','zoom-in'],['zoomout','Zoom out','zoom-out']],
   Volume:[['volup','Louder'],['voldown','Quieter'],['mute','Mute']]};
-const idles=groups.Idle.slice(0,7).map(g=>g[0]),faces={right:1.2,volup:1.2,voldown:1.2,mute:1.2};
+const idles=groups.Idle.slice(0,7).map(g=>g[0]),faces={right:1.2,volup:1.2,voldown:1.2,mute:1.2,zoomin:1.57,zoomout:1.57};
 const clips={idle:{}},lit={};for(const [id] of Object.values(groups).flat())clips[id]={};
 let tab='Mouse',sheetT;
 const acts=Object.entries(groups).flatMap(([g,list])=>list.map(([id,name,cursor])=>{

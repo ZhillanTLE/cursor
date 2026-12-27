@@ -1,8 +1,8 @@
 // Localhost only. Stands in for the app: draws a live cat on the page and answers what Tauri would. The app never loads this file.
 const cat=document.createElement('canvas'),cx=cat.getContext('2d');cat.id='cat';cat.setAttribute('aria-hidden','true');document.body.append(cat);
 let ws,ready=false,on=!!localStorage.welcomed,hot=[0,0],mouse=null,kind='Arrow',look='',size=1;
-const send=m=>{if(ws&&ws.readyState===1)ws.send(m)},ev=(n,v=0)=>send(`e ${n} ${v} 0`);
-const kinds={text:'IBeam',pointer:'Hand','nwse-resize':'SizeNWSE','ew-resize':'SizeWE',move:'SizeAll','not-allowed':'No',wait:'Wait',progress:'AppStarting',help:'Help',crosshair:'Cross'};
+const send=m=>{if(ws&&ws.readyState===1)ws.send(m)},ev=(n,v=0,f=0)=>send(`e ${n} ${v} ${f}`);
+const kinds={text:'IBeam',pointer:'Hand','nwse-resize':'SizeNWSE','ew-resize':'SizeWE',move:'SizeAll','not-allowed':'No',wait:'Wait',progress:'AppStarting',help:'Help',crosshair:'Cross','zoom-in':'ZoomIn','zoom-out':'ZoomOut'};
 const show=()=>document.body.classList.toggle('cat',!!(ready&&mouse&&on));
 const place=()=>{if(mouse)cat.style.transform=`translate(${mouse.x-hot[0]/devicePixelRatio}px,${mouse.y-hot[1]/devicePixelRatio}px)`};
 function pos(){const m=mouse||{x:innerWidth/2,y:innerHeight/2},f=n=>(n/size).toFixed(2);send(`m ${f(m.x)} ${f(m.y)} ${f(m.x)} ${f(m.y)} ${f(innerWidth-m.x)} ${f(innerHeight-m.y)} ${kind}`)}
@@ -19,7 +19,7 @@ addEventListener('pointermove',e=>{mouse={x:e.clientX,y:e.clientY};const b=e.but
 document.documentElement.addEventListener('pointerleave',()=>{mouse=null;show()});
 const names=['Left','Middle','Right'];
 addEventListener('mousedown',e=>names[e.button]&&ev(names[e.button]+'Down'));addEventListener('mouseup',e=>names[e.button]&&ev(names[e.button]+'Up'));
-addEventListener('wheel',e=>e.deltaY&&ev('Scroll',e.deltaY<0?1:-1),{passive:true});
+addEventListener('wheel',e=>e.deltaY&&ev('Scroll',e.deltaY<0?1:-1,+e.ctrlKey),{passive:true});
 addEventListener('visibilitychange',()=>send('v '+(document.hidden?0:1)));addEventListener('resize',pos);
 connect();
 
