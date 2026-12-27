@@ -1,6 +1,6 @@
 [package]
 name = "cat-cursor"
-version = "1.0.0"
+version = "1.1.0"
 description = "A ginger lion-cat that replaces the Windows mouse pointer"
 edition = "2021"
 publish = false
