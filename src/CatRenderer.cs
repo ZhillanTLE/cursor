@@ -489,7 +489,7 @@ namespace CatCursor
             GraphicsState st = g.Save(); g.TranslateTransform(p.X, p.Y);
             if (p.Kind == Fx.Ripple)
             {
-                float r = p.Size * (p.Rot != 0 ? (1 - t) * (1 - t) : 1 - (1 - t) * (1 - t));   // turned round, it closes in on the pointer
+                float r = Math.Max(.01f, p.Size * (p.Rot != 0 ? (1 - t) * (1 - t) : 1 - (1 - t) * (1 - t)));   // turned round, it closes in on the pointer; GDI+ throws on a ring next to nothing wide
                 Ell(g, Color.FromArgb((int)(a * 26), 60, 50, 45), 0, 0, r, r * .42f);
                 using (Pen w = new Pen(A(Color.White, a * .75f), 1.6f)) g.DrawEllipse(w, -r, -r * .42f, r * 2, r * .84f);
                 using (Pen w = new Pen(A(Deep, a * .3f), .7f)) g.DrawEllipse(w, -r - 1, -r * .42f - 1, r * 2 + 2, r * .84f + 2);
