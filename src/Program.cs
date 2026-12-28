@@ -113,8 +113,8 @@ namespace CatCursor
         {
             ContextMenuStrip menu = new ContextMenuStrip(); if (File.Exists(App)) { ToolStripMenuItem open = new ToolStripMenuItem("Open Cat Cursor", null, (s, e) => OpenApp("")); open.Font = new Font(open.Font, FontStyle.Bold); menu.Items.Add(open); tray.DoubleClick += (s, e) => OpenApp(""); }
             pauseItem = new ToolStripMenuItem("Use the normal cursor", null, (s, e) => TogglePause()); pauseItem.ShortcutKeyDisplayString = "Ctrl+Alt+Shift+C"; menu.Items.Add(pauseItem);
-            ToolStripMenuItem size = new ToolStripMenuItem("Size"); string[] n = { "Small", "Medium", "Large", "Majestic" }; float[] v = { .75f, 1, 1.4f, 1.9f };
-            for (int i = 0; i < 4; i++) { float f = v[i]; ToolStripMenuItem it = new ToolStripMenuItem(n[i]); menu.Opening += (s, e) => it.Checked = Math.Abs(set.Size - f) < .01f; it.Click += (s, e) => { set.Size = f; set.Save(); monitor = IntPtr.Zero; }; size.DropDownItems.Add(it); }
+            ToolStripMenuItem size = new ToolStripMenuItem("Size"); string[] n = { "Extra small", "Small", "Medium", "Large", "Majestic" }; float[] v = { .375f, .75f, 1, 1.4f, 1.9f };
+            for (int i = 0; i < n.Length; i++) { float f = v[i]; ToolStripMenuItem it = new ToolStripMenuItem(n[i]); menu.Opening += (s, e) => it.Checked = Math.Abs(set.Size - f) < .01f; it.Click += (s, e) => { set.Size = f; set.Save(); monitor = IntPtr.Zero; }; size.DropDownItems.Add(it); }
             menu.Items.Add(size);
             edges = new ToolStripMenuItem("Outline colour");
             for (int i = 0; i < Edge.Names.Length; i++) { string code = Edge.Codes[i]; ToolStripMenuItem it = new ToolStripMenuItem(Edge.Names[i], Swatch(code), (s, e) => SetOutline(code, true)); it.Tag = code; edges.DropDownItems.Add(it); }

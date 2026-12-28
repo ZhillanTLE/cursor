@@ -58,7 +58,7 @@ namespace CatCursor
                 string[] kv = l.Split('='); if (kv.Length != 2) continue; string v = kv[1].Trim(); float f; bool n = float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out f) && !float.IsNaN(f);
                 switch (kv[0].Trim())
                 {
-                    case "size": if (n) s.Size = In(f, .5f, 2.5f); break;
+                    case "size": if (n) s.Size = In(f, .375f, 2.5f); break;
                     case "fluff": if (n) s.Fluff = In(f, .7f, 1.35f); break;
                     case "belly": if (n) s.Belly = In(f, .8f, 1.3f); break;
                     case "bounce": if (n) s.Bounce = In(f, .3f, 2); break;

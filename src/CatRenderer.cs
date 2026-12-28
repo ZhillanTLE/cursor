@@ -112,7 +112,7 @@ namespace CatCursor
     class CatRenderer
     {
         /// <summary>Canvas that holds every pose in every direction, and where the pointer sits in it (cat units).</summary>
-        public const int UnitsW = 456, UnitsH = 370, OrgX = 228, OrgY = 214;
+        public const int UnitsW = 500, UnitsH = 406, OrgX = 250, OrgY = 226;
 
         // Colours of everything around him. His own are in Style.cs.
         static readonly Color Deep = Color.FromArgb(178, 82, 22);
@@ -419,7 +419,7 @@ namespace CatCursor
             bool full = s.Tip == "arrow"; float k = full ? real : 1; if (full && s.Kind == CursorKind.Hand) DrawHand(c, real); else if (full && s.Kind != CursorKind.Wait && s.Kind != CursorKind.Custom && !Glyph(s.Kind)) DrawArrow(c, real);
             if (s.Kind != CursorKind.Arrow) { Graphics g = c.Gdi(5 * k, 5 * k, 25 * k, 25 * k); if (full) g.ScaleTransform(k, k); DrawHotspot(g, s); }
             if (s.Tip == "dot" && s.Kind != CursorKind.Custom && !Glyph(s.Kind)) { c.Begin(); c.Ellipse(0, 0, 2.5f, 2.5f); c.Fill(Sticker); c.Begin(); c.Ellipse(0, 0, 1.4f, 1.4f); c.Fill(Ink); }
-            if (s.VolAlpha > .02f) DrawVolume(c.Gdi(0, 70, 130, 70), s);
+            if (s.VolAlpha > .02f) DrawVolume(c, s);
         }
         // The pointer itself: tip at 0,0 and the size Windows draws its own, dark with a light edge so it stands out on him and on any page.
         static readonly PointF[] Arrow = { V(0, 0), V(0, 18.5f), V(4.3f, 14.6f), V(7.2f, 21.2f), V(10.4f, 19.8f), V(7.5f, 13.3f), V(13.3f, 12.9f), V(0, 0) };
@@ -590,9 +590,11 @@ namespace CatCursor
         static readonly FontFamily Font = PickFont();
         static FontFamily PickFont() { try { return new FontFamily("Segoe UI Semibold"); } catch { return FontFamily.GenericSansSerif; } }
 
-        static void DrawVolume(Graphics g, Scene s)
+        static void DrawVolume(Canvas c, Scene s)
         {
             float a = Clamp(s.VolAlpha, 0, 1), w = 86, h = 17, x = Clamp(-Cos(s.Yaw) * 36, -80, 80) - w / 2, y = (s.Tip == "arrow" ? Math.Max(15, 25 / s.Style.Size) : 15) + Math.Max(0, -Sin(s.Yaw)) * 48 + s.Down * Cam.SinP;
+            float grow = Math.Max(1, .75f / s.Style.Size); Graphics g = c.Gdi(x + w / 2, y + h / 2 * grow, (w / 2 + 3) * grow, (h / 2 + 3) * grow);
+            if (grow > 1) { g.TranslateTransform(x + w / 2, y); g.ScaleTransform(grow, grow); g.TranslateTransform(-x - w / 2, -y); }   // never too small to read
             using (GraphicsPath sh = Pill(x - .5f, y + 1, w + 1, h + 1)) using (SolidBrush b = new SolidBrush(Color.FromArgb((int)(a * 45), 40, 25, 15))) g.FillPath(b, sh);
             using (GraphicsPath p = Pill(x, y, w, h)) using (SolidBrush b = new SolidBrush(A(Sticker, a))) g.FillPath(b, p);
             float bx = x + 9, bw = 46, by = y + h / 2 - 2.8f; Color on = s.VolMuted ? Color.FromArgb(170, 162, 154) : Ginger;

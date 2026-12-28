@@ -90,7 +90,7 @@ namespace CatCursor
                         string[] a = m.Split(' ');
                         if (a[0] == "m") { x = F(a[1]); y = F(a[2]); gl = F(a[3]); gt = F(a[4]); gr = F(a[5]); gb = F(a[6]); Enum.TryParse(a[7], out kind); started = true; }
                         else if (a[0] == "e") { Ev e; if (Enum.TryParse(a[1], out e)) b.OnEvent(e, F(a[2]), a[3] == "1"); }
-                        else if (a[0] == "s") scale = Math.Max(.4f, Math.Min(5, F(a[1])));
+                        else if (a[0] == "s") scale = Math.Max(.375f, Math.Min(5, F(a[1])));
                         else if (a[0] == "l") { b.Scene.Wear(Style.Parse(a[1])); }
                         else if (a[0] == "w") try { b.Scene.Style.Save(); } catch (IOException e) { Console.WriteLine("Could not save: " + e.Message); }
                         else if (a[0] == "v") visible = a[1] == "1";

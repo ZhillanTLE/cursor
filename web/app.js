@@ -22,7 +22,7 @@ const parse=t=>{const l={...base};for(const r of t.split('\n')){const [k,v]=r.tr
 const onoff=[[1,'On'],[0,'Off']];
 const row={
   on:['on','Pointer','text',[[1,'Mumu'],[0,'Normal']]],
-  size:['size','Size','text',[[.75,'S','Small'],[1,'M','Medium'],[1.4,'L','Large'],[1.9,'XL','Majestic']]],
+  size:['size','Size','text',[[.375,'XS','Extra small'],[.75,'S','Small'],[1,'M','Medium'],[1.4,'L','Large'],[1.9,'XL','Majestic']]],
   tip:['tip','Tip','text',[['arrow','Arrow'],['dot','Dot'],['none','None']]],
   see:['see','Fades','text',[['off','Never'],['text','Over text'],['always','Always']]],
   bounce:['bounce','Step','range',[.3,2]],tail:['tail','Tail','range',[0,2.5]],
